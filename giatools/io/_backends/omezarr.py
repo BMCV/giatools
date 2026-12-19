@@ -17,6 +17,7 @@ from .. import backend as _backend
 class OMEZarrReader(_backend.Reader):
 
     def open(self, filepath: str, *args, **kwargs) -> _T.Any:
+        self._filepath = filepath
         try:
             omezarr_store = _ome_zarr_io.parse_url(filepath, *args, **kwargs)
         except TypeError:  # this is too generic to be added to `unsupported_file_errors`
@@ -37,29 +38,29 @@ class OMEZarrReader(_backend.Reader):
         return self.file[position]
 
     def get_axes(self, image: _T.Any) -> str:
-        return _get_omezarr_axes(image)
+        return _get_omezarr_axes(self._filepath, image)
 
     def get_image_data(self, image: _T.Any) -> _T.NDArray:
         return image.data[0]  # top-level of the pyramid (dask array)
 
     def get_image_metadata(self, image: _T.Any) -> _metadata.Metadata:
-        return _get_omezarr_metadata(image)
+        return _get_omezarr_metadata(self._filepath, image)
 
 
-def _get_omezarr_axes(omezarr_node: _ome_zarr_reader.Node) -> str:
+def _get_omezarr_axes(filepath: str, omezarr_node: _ome_zarr_reader.Node) -> str:
     """
     Extract axes string from an `ome_zarr.reader.Node` object.
     """
     if 'axes' not in omezarr_node.metadata:
-        raise _backend.CorruptFileError('OME-Zarr node is missing axes information.')
+        raise _backend.CorruptFileError(filepath, 'OME-Zarr node is missing axes information.')
     return ''.join(axis['name'].upper() for axis in omezarr_node.metadata['axes'])
 
 
-def _get_omezarr_metadata(omezarr_node: _ome_zarr_reader.Node) -> _metadata.Metadata:
+def _get_omezarr_metadata(filepath: str, omezarr_node: _ome_zarr_reader.Node) -> _metadata.Metadata:
     """
     Extract metadata from an `ome_zarr.reader.Node` object.
     """
-    axes = _get_omezarr_axes(omezarr_node)
+    axes = _get_omezarr_axes(filepath, omezarr_node)
     metadata = _metadata.Metadata()
 
     # Extract the `unit`, if it is constant across all spatial axes
