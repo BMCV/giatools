@@ -21,9 +21,3 @@ Use ``coverage run -m unittest && coverage html`` to generate a coverage report.
 Use ``cd docs && PYTHONPATH=".." sphinx-build -b doctest . _build`` to run doctest.
 
 Use ``cd docs && PYTHONPATH=".." sphinx-build -b html . _build`` to build the docs.
-
-Publishing a GitHub release builds and publishes its tagged version to PyPI.
-The `Upload Python Package workflow <https://github.com/BMCV/giatools/actions/workflows/pypi.yml>`_
-can also be run manually with the exact name of a published GitHub release.
-Publishing requires a PyPI trusted publisher configured for the ``BMCV/giatools``
-repository, the ``pypi.yml`` workflow, and the ``pypi`` GitHub environment.
