@@ -49,7 +49,7 @@ jobs:
     uses: BMCV/github-workflows/.github/workflows/coverage-run.yml@report-test-coverage-action_v2.0
     with:
       main_branch: master
-      python_versions: '["3.9", "3.10", "3.11", "3.12", "3.13"]'
+      python_versions: '["3.10", "3.11", "3.12", "3.13", "3.14"]'
       main_python_version: "3.11"
       gist-id: 07509ac0c0aa1d5a65ca03806bd3600b
       gist-filename: giatools.json
@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python_version: ["3.9", "3.11"]
+        python_version: ["3.10", "3.11"]
     steps:
 
       - name: Checkout
@@ -80,14 +80,9 @@ jobs:
           python -m pip install --upgrade pip
 
       - name: Install package with "omezarr" backend
-        if: matrix.python_version != '3.9' && matrix.python_version != '3.10'
+        if: matrix.python_version != '3.10'
         run: |
           pip install ".[omezarr]"
-
-      - name: Install package without "omezarr" backend
-        if: matrix.python_version == '3.9'
-        run: |
-          pip install "."
 
       - name: Verify installation
         run: |
