@@ -38,41 +38,41 @@ class OMEZarrReader(_backend.Reader):
             return OMEZarrFile(filepath, list(omezarr_reader()))
 
     def get_num_images(self) -> int:
-        return len(self.file)
+        return len(self.file.node)
 
     def select_image(self, position: int) -> _T.Any:
-        return self.file[position]
+        return self.file.node[position]
 
     def get_axes(self, image: _T.Any) -> str:
-        return _get_omezarr_axes(image)
+        return _get_omezarr_axes(self.file, image)
 
     def get_image_data(self, image: _T.Any) -> _T.NDArray:
         return image.data[0]  # top-level of the pyramid (dask array)
 
     def get_image_metadata(self, image: _T.Any) -> _metadata.Metadata:
-        return _get_omezarr_metadata(image)
+        return _get_omezarr_metadata(self.file, image)
 
 
-def _get_omezarr_axes(image: OMEZarrFile) -> str:
+def _get_omezarr_axes(file: OMEZarrFile, omezarr_node: _ome_zarr_reader.Node) -> str:
     """
     Extract axes string from an `ome_zarr.reader.Node` object.
     """
-    if 'axes' not in image.node.metadata:
-        raise _backend.CorruptFileError(image.filepath, 'OME-Zarr node is missing axes information.')
-    return ''.join(axis['name'].upper() for axis in image.node.metadata['axes'])
+    if 'axes' not in omezarr_node.metadata:
+        raise _backend.CorruptFileError(file.filepath, 'OME-Zarr node is missing axes information.')
+    return ''.join(axis['name'].upper() for axis in omezarr_node.metadata['axes'])
 
 
-def _get_omezarr_metadata(image: OMEZarrFile) -> _metadata.Metadata:
+def _get_omezarr_metadata(file: OMEZarrFile, omezarr_node: _ome_zarr_reader.Node) -> _metadata.Metadata:
     """
     Extract metadata from an `ome_zarr.reader.Node` object.
     """
-    axes = _get_omezarr_axes(image)
+    axes = _get_omezarr_axes(file, omezarr_node)
     metadata = _metadata.Metadata()
 
     # Extract the `unit`, if it is constant across all spatial axes
     units = frozenset(
         (
-            axis['unit'] for axis in image.node.metadata.get('axes', [])
+            axis['unit'] for axis in omezarr_node.metadata.get('axes', [])
             if 'unit' in axis and axis['name'].upper() in 'ZYX'
         )
     )
@@ -85,7 +85,7 @@ def _get_omezarr_metadata(image: OMEZarrFile) -> _metadata.Metadata:
     # Extract the pixel/voxel sizes
     try:
         transformations = (
-            image.node.metadata['coordinateTransformations'][0]  # sizes for the top-level of the pyramid
+            omezarr_node.metadata['coordinateTransformations'][0]  # sizes for the top-level of the pyramid
         )
         for transformation in transformations:
             if transformation['type'] == 'scale':
