@@ -84,6 +84,11 @@ jobs:
         run: |
           pip install ".[omezarr]"
 
+      - name: Install package without "omezarr" backend
+        if: matrix.python_version == '3.10'
+        run: |
+          pip install "."
+
       - name: Verify installation
         run: |
           python -c "import giatools; print(giatools.__version__)"
