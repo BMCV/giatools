@@ -14,6 +14,13 @@ from ... import (
 from .. import backend as _backend
 
 
+class OMEZarrFile:
+
+    def __init__(self, filepath: str, node: _ome_zarr_reader.Node):
+        self.filepath = filepath
+        self.node = node
+
+
 class OMEZarrReader(_backend.Reader):
 
     def open(self, filepath: str, *args, **kwargs) -> _T.Any:
@@ -28,38 +35,38 @@ class OMEZarrReader(_backend.Reader):
             raise _backend.UnsupportedFileError(filepath=filepath)
         else:
             omezarr_reader = _ome_zarr_reader.Reader(omezarr_store)
-            return list(omezarr_reader())
+            return OMEZarrFile(filepath, list(omezarr_reader()))
 
     def get_num_images(self) -> int:
-        return len(self.file)
+        return len(self.file.node)
 
     def select_image(self, position: int) -> _T.Any:
-        return self.file[position]
+        return self.file.node[position]
 
     def get_axes(self, image: _T.Any) -> str:
-        return _get_omezarr_axes(image)
+        return _get_omezarr_axes(self.file, image)
 
     def get_image_data(self, image: _T.Any) -> _T.NDArray:
         return image.data[0]  # top-level of the pyramid (dask array)
 
     def get_image_metadata(self, image: _T.Any) -> _metadata.Metadata:
-        return _get_omezarr_metadata(image)
+        return _get_omezarr_metadata(self.file, image)
 
 
-def _get_omezarr_axes(omezarr_node: _ome_zarr_reader.Node) -> str:
+def _get_omezarr_axes(file: OMEZarrFile, omezarr_node: _ome_zarr_reader.Node) -> str:
     """
     Extract axes string from an `ome_zarr.reader.Node` object.
     """
     if 'axes' not in omezarr_node.metadata:
-        raise _backend.CorruptFileError('OME-Zarr node is missing axes information.')
+        raise _backend.CorruptFileError(file.filepath, 'OME-Zarr node is missing axes information.')
     return ''.join(axis['name'].upper() for axis in omezarr_node.metadata['axes'])
 
 
-def _get_omezarr_metadata(omezarr_node: _ome_zarr_reader.Node) -> _metadata.Metadata:
+def _get_omezarr_metadata(file: OMEZarrFile, omezarr_node: _ome_zarr_reader.Node) -> _metadata.Metadata:
     """
     Extract metadata from an `ome_zarr.reader.Node` object.
     """
-    axes = _get_omezarr_axes(omezarr_node)
+    axes = _get_omezarr_axes(file, omezarr_node)
     metadata = _metadata.Metadata()
 
     # Extract the `unit`, if it is constant across all spatial axes

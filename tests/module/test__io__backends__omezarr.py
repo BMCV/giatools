@@ -30,11 +30,16 @@ class OMEZarrReader(unittest.TestCase):
     @without_logging
     def test__invalid__zarr(self):
         import giatools.io._backends.omezarr
-        with giatools.io._backends.omezarr.OMEZarrReader('tests/data/ome-zarr-examples/image-02.zarr') as reader:
+        filepath = 'tests/data/ome-zarr-examples/image-02.zarr'
+        with giatools.io._backends.omezarr.OMEZarrReader(filepath) as reader:
             self.assertEqual(reader.get_num_images(), 2)
             im = reader.select_image(1)
-            with self.assertRaises(giatools.io.CorruptFileError):
-                reader.get_axes(im)  # OME-Zarr node is missing axes information
+            for method in (reader.get_axes, reader.get_image_metadata):
+                with self.subTest(method=method.__name__):
+                    with self.assertRaises(giatools.io.CorruptFileError) as error:
+                        method(im)
+                    self.assertEqual(error.exception.filepath, filepath)
+                    self.assertEqual(str(error.exception), 'OME-Zarr node is missing axes information.')
 
     @minimum_python_version(3, 11)
     @without_logging
