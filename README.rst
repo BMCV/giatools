@@ -22,8 +22,7 @@ Use ``cd docs && PYTHONPATH=".." sphinx-build -b doctest . _build`` to run docte
 
 Use ``cd docs && PYTHONPATH=".." sphinx-build -b html . _build`` to build the docs.
 
-Pull requests build the package without publishing it. Publishing a GitHub
-release builds and publishes its tagged version to PyPI.
+Publishing a GitHub release builds and publishes its tagged version to PyPI.
 The `Upload Python Package workflow <https://github.com/BMCV/giatools/actions/workflows/pypi.yml>`_
 can also be run manually with the exact name of a published GitHub release.
 Publishing requires a PyPI trusted publisher configured for the ``BMCV/giatools``
