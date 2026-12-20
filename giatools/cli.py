@@ -203,9 +203,10 @@ class ToolBaseplate:
     @property
     def output_shape(self) -> _T.Tuple[int, ...]:
         """
-The shape of the output images, determined from the input images.
+        The shape of the output images, determined from the input images.
 
-The shape of the output images corresponds to the shape of the first input image registered with `broadcast=False`. Input images registered with `broadcast=True` do not influence the shape.
+        The shape of the output images corresponds to the shape of the first input image registered with
+        `broadcast=False`. Input images registered with `broadcast=True` do not influence the shape.
 
         Raises:
             ValueError: If no non-broadcast input is provided, or non-broadcast inputs have different shapes or axes.
