@@ -117,7 +117,9 @@ class ToolBaseplate:
             tool.add_input_image('image')
             tool.add_output_image('output')
             for section in tool.run('YX'):
-                section['output'] = section['image'].data * (section['mask'].data != 0)
+                section['output'] = section['image'].data * (
+                    section['mask'].data != 0
+                )
 
         Raises:
             ValueError: If the key is already used.
