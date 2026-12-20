@@ -197,18 +197,18 @@ class ToolBaseplate(unittest.TestCase):
             image_path = str(pathlib.Path(temp_path) / 'image.zarr')
             mask_path = str(pathlib.Path(temp_path) / 'mask.zarr')
             output_path = str(pathlib.Path(temp_path) / 'output.zarr')
-            giatools.image.Image(data, axes='CYX').write(image_path)
+            giatools.image.Image(data, axes='ZYX').write(image_path)
             giatools.image.Image(mask, axes='YX').write(mask_path)
 
             tool = giatools.cli.ToolBaseplate(params_required=False)
-            tool.add_input_image('mask', broadcast_axes='C')
+            tool.add_input_image('mask', broadcast_axes='Z')
             tool.add_input_image('image')
             tool.add_output_image('output')
             argv = ['tool', '--mask', mask_path, '--image', image_path, '--output', output_path]
             with unittest.mock.patch('sys.argv', argv):
                 args = tool.parse_args()
             self.assertEqual(args.input_images['mask'].original_axes, 'YX')
-            self.assertEqual(args.input_images['image'].original_axes, 'CYX')
+            self.assertEqual(args.input_images['image'].original_axes, 'ZYX')
             self.assertIsInstance(args.input_images['mask'].data, da.Array)
             tasks = []
             with Callback(pretask=lambda key, dsk, state: tasks.append(key)):
@@ -219,8 +219,8 @@ class ToolBaseplate(unittest.TestCase):
                 section['output'] = section['image'].data * section['mask'].data
             tool.write_output_images()
             output = giatools.image.Image.read(output_path, normalize_axes=None)
-            self.assertEqual(output.axes, 'CYX')
-            np.testing.assert_array_equal(output.data.compute(), data * mask)
+            self.assertEqual(output.axes, 'YXZ')
+            np.testing.assert_array_equal(output.data.compute(), np.moveaxis(data * mask, 0, -1))
 
     @minimum_python_version(3, 11)
     def test__normalized_file_axes_can_differ_without_broadcast(self):
