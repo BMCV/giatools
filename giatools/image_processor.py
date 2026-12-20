@@ -160,17 +160,26 @@ def _broadcast_input_images(
     return dict(zip(images, _broadcast_images(list(images.values()), destination_shape)))
 
 
-def _select_reference_with_output_axes(
+def _get_output_reference_with_axes(
     images: _T.Dict[_T.Union[str, int], _Image],
     broadcast: _T.Dict[_T.Union[str, int], str],
     destination_shape: _T.Tuple[int, ...],
 ) -> _Image:
     """
-    Select the first image with the fewest broadcast axes as the reference for output metadata and axes.
+    Get an output reference based on the first input image with the fewest broadcast axes.
 
-    If the reference has an original axis order, append any missing axes whose output dimensions are non-singleton.
-    This allows the CLI to normalize output to that order without attempting to squeeze those dimensions. The
-    selected image is not modified; if its axis order changes, a new image sharing its data and metadata is returned.
+    If the selected image has an original axis order, append any missing axes with non-singleton output dimensions.
+    The CLI normalizes output to this order; omitting such an axis would attempt to squeeze a dimension larger than
+    one and fail.
+
+    For example, consider inputs normalized to `CYX`: the first has shape `(1, 3, 4)`, original axes `YX`, and
+    broadcasts `C`; the second has shape `(2, 1, 4)`, original axes `CX`, and broadcasts `Y`. Both have one broadcast
+    axis, so the first is selected. The output shape is `(2, 3, 4)`, and its `C` dimension cannot be squeezed to
+    normalize to `YX`. The returned reference therefore has original axes `YXC`, allowing the CLI to reorder the
+    output without dropping channels.
+
+    The selected image is returned unchanged if no axes need to be added, including when its original axes are
+    unknown. Otherwise, a new image is returned, sharing the data and metadata with the selected image.
     """
     reference_key = min(images, key=lambda key: len(broadcast.get(key, '')))
     reference = images[reference_key]
@@ -399,7 +408,7 @@ class BroadcastingImageProcessor(ImageProcessor):
         self.inputs = _ImmutableDict(broadcasted_images)
 
         # Select output metadata and ensure the original axis order can represent the output shape.
-        self.image0 = _select_reference_with_output_axes(broadcasted_images, self.broadcast, self.destination_shape)
+        self.image0 = _get_output_reference_with_axes(broadcasted_images, self.broadcast, self.destination_shape)
 
     def process(
         self,
