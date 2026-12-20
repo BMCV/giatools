@@ -15,7 +15,7 @@ def _broadcast_images(
     destination_shape: _T.Tuple[int, ...],
     input_images: _T.List[_image.Image],
 ) -> _T.List[_image.Image]:
-    result = []
+    images = []
     for image in input_images:
         if image.shape != destination_shape:
             try:
@@ -28,8 +28,8 @@ def _broadcast_images(
                 metadata=image.metadata,
                 original_axes=image.original_axes,
             )
-        result.append(image)
-    return result
+        images.append(image)
+    return images
 
 
 def _broadcast_input_images(
