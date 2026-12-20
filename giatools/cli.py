@@ -11,6 +11,33 @@ from . import (
 )
 
 
+def _broadcast_inputs(
+    input_images: _T.Dict[str, _image.Image],
+    broadcast_keys: _T.Set[str],
+) -> _T.Dict[str, _image.Image]:
+    reference_key = next((key for key in input_images if key not in broadcast_keys), None)
+    if reference_key is None:
+        raise ValueError('At least one non-broadcast input image must be provided.')
+    reference = input_images[reference_key]
+    result = {reference_key: reference}
+    for key, image in input_images.items():
+        if key == reference_key:
+            continue
+        if key in broadcast_keys and image.axes == reference.axes and image.shape != reference.shape:
+            try:
+                data = _np.broadcast_to(image.data, reference.shape)
+            except ValueError as exc:
+                raise ValueError(f'Input image "{key}" cannot be broadcast to the non-broadcast shape.') from exc
+            image = _image.Image(
+                data,
+                axes=image.axes,
+                metadata=image.metadata,
+                original_axes=image.original_axes,
+            )
+        result[key] = image
+    return result
+
+
 class ToolBaseplate:
     """
     Baseplate for command-line tools in Galaxy Image Analysis.
@@ -79,11 +106,12 @@ class ToolBaseplate:
         Add a named input image argument to the parser.
 
         If `broadcast` is true, the image does not determine the output shape and its singleton dimensions are
-        broadcast to the shape of the non-broadcast inputs. All inputs must have the same axes; non-broadcast inputs
-        must have the same shape. At least one provided input must be non-broadcast. The first such input supplies the
-        output axes and metadata. Broadcasting does not modify the image in `args.input_images`.
+        broadcast to the shape of the non-broadcast inputs. Input files are normalized to the same axes when read, so
+        their original axes may differ (e.g., YX and YXC). Non-broadcast inputs must have the same normalized shape.
+        At least one input image must be non-broadcast. The first such input supplies the output axes and metadata.
+        Broadcasting does not modify the image in `args.input_images`.
 
-        For example::
+        Example::
 
             tool.add_input_image('mask', broadcast=True)
             tool.add_input_image('image')
@@ -185,34 +213,15 @@ class ToolBaseplate:
         The command line arguments are obtained via the :py:meth:`parse_args` method unless the :py:attr:`args`
         attribute is already populated (which has precedence).
 
-        Inputs registered with `broadcast=True` are broadcast to the non-broadcast input shape. Broadcast views are
-        read-only.
+        Inputs registered with `broadcast=True` are broadcast to the non-broadcast input shape. Broadcast NumPy views
+        are read-only. Manually supplied input images must already have the same axes.
 
         Raises:
             ValueError: If no non-broadcast input is provided, or inputs have incompatible shapes or axes.
         """
         args = self.args or self.parse_args()
         assert self.args is not None  # sanity check
-        reference_key = next((key for key in args.input_images if key not in self._broadcast_keys), None)
-        if reference_key is None:
-            raise ValueError('At least one non-broadcast input image must be provided.')
-        reference = args.input_images[reference_key]
-        input_images = {reference_key: reference}
-        for key, image in args.input_images.items():
-            if key == reference_key:
-                continue
-            if key in self._broadcast_keys and image.axes == reference.axes and image.shape != reference.shape:
-                try:
-                    data = _np.broadcast_to(image.data, reference.shape)
-                except ValueError as exc:
-                    raise ValueError(f'Input image "{key}" cannot be broadcast to the non-broadcast shape.') from exc
-                image = _image.Image(
-                    data,
-                    axes=image.axes,
-                    metadata=image.metadata,
-                    original_axes=image.original_axes,
-                )
-            input_images[key] = image
+        input_images = _broadcast_inputs(args.input_images, self._broadcast_keys)
         self.processor = _image_processor.ImageProcessor(**input_images)
         return self.processor
 

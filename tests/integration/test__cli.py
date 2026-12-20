@@ -6,6 +6,7 @@ import sys
 import tempfile
 import types
 import unittest
+import unittest.mock
 
 import numpy as np
 
@@ -184,6 +185,60 @@ class ToolBaseplate__cli(unittest.TestCase):
 
 
 class ToolBaseplate(unittest.TestCase):
+
+    @minimum_python_version(3, 11)
+    def test__zarr_broadcast_is_lazy(self):
+        import dask.array as da
+        from dask.callbacks import Callback
+
+        data = np.arange(3 * 4 * 5, dtype=np.uint8).reshape(3, 4, 5)
+        mask = (np.arange(4 * 5).reshape(4, 5) % 2).astype(np.uint8)
+        with tempfile.TemporaryDirectory() as temp_path:
+            image_path = str(pathlib.Path(temp_path) / 'image.zarr')
+            mask_path = str(pathlib.Path(temp_path) / 'mask.zarr')
+            output_path = str(pathlib.Path(temp_path) / 'output.zarr')
+            giatools.image.Image(data, axes='CYX').write(image_path)
+            giatools.image.Image(mask, axes='YX').write(mask_path)
+
+            tool = giatools.cli.ToolBaseplate(params_required=False)
+            tool.add_input_image('mask', broadcast=True)
+            tool.add_input_image('image')
+            tool.add_output_image('output')
+            argv = ['tool', '--mask', mask_path, '--image', image_path, '--output', output_path]
+            with unittest.mock.patch('sys.argv', argv):
+                args = tool.parse_args()
+            self.assertEqual(args.input_images['mask'].original_axes, 'YX')
+            self.assertEqual(args.input_images['image'].original_axes, 'CYX')
+            self.assertIsInstance(args.input_images['mask'].data, da.Array)
+            tasks = []
+            with Callback(pretask=lambda key, dsk, state: tasks.append(key)):
+                processor = tool.create_processor()
+            self.assertEqual(tasks, [])
+            self.assertIsInstance(processor.inputs['mask'].data, da.Array)
+            for section in processor.process('YX'):
+                section['output'] = section['image'].data * section['mask'].data
+            tool.write_output_images()
+            output = giatools.image.Image.read(output_path, normalize_axes=None)
+            self.assertEqual(output.axes, 'CYX')
+            np.testing.assert_array_equal(output.data.compute(), data * mask)
+
+    @minimum_python_version(3, 11)
+    def test__normalized_file_axes_can_differ_without_broadcast(self):
+        with tempfile.TemporaryDirectory() as temp_path:
+            image_path = str(pathlib.Path(temp_path) / 'image.zarr')
+            mask_path = str(pathlib.Path(temp_path) / 'mask.zarr')
+            giatools.image.Image(np.zeros((1, 4, 5), dtype=np.uint8), axes='CYX').write(image_path)
+            giatools.image.Image(np.zeros((4, 5), dtype=np.uint8), axes='YX').write(mask_path)
+            tool = giatools.cli.ToolBaseplate(params_required=False)
+            tool.add_input_image('image')
+            tool.add_input_image('mask')
+            with unittest.mock.patch('sys.argv', ['tool', '--image', image_path, '--mask', mask_path]):
+                args = tool.parse_args()
+            self.assertEqual(args.input_images['image'].original_axes, 'CYX')
+            self.assertEqual(args.input_images['mask'].original_axes, 'YX')
+            self.assertEqual(args.input_images['image'].axes, args.input_images['mask'].axes)
+            self.assertEqual(args.input_images['image'].shape, args.input_images['mask'].shape)
+            tool.create_processor()
 
     @minimum_python_version(3, 11)
     def test__broadcast(self):
