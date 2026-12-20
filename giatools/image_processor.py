@@ -130,12 +130,8 @@ def _broadcast_input_images(
     broadcast: _T.Dict[_T.Union[str, int], str],
     destination_shape: _T.Tuple[int, ...],
 ) -> _T.Dict[_T.Union[str, int], _Image]:
-    # Prioritize inputs with fewer broadcast axes for output metadata.
-    ordered_keys = sorted(images, key=lambda key: len(broadcast.get(key, '')))
-
     # Check that every requested axis exists and each source dimension can be broadcast.
-    for key in ordered_keys:
-        image = images[key]
+    for key, image in images.items():
         axes_to_broadcast = broadcast.get(key, '')
         if not set(axes_to_broadcast).issubset(image.axes):
             raise ValueError(
@@ -146,27 +142,31 @@ def _broadcast_input_images(
                 raise ValueError(f'Input image "{key}" cannot be broadcast along axis "{axis}".')
 
     # Broadcast the inputs to the destination shape.
-    broadcasted_images = dict(zip(
-        ordered_keys,
-        _broadcast_images([images[key] for key in ordered_keys], destination_shape),
-    ))
+    return dict(zip(images, _broadcast_images(list(images.values()), destination_shape)))
 
-    # Preserve the selected reference metadata and include expanded original axes.
-    reference_key = ordered_keys[0]
-    reference = broadcasted_images[reference_key]
-    if reference.original_axes is not None:
-        missing_axes = ''.join(
-            axis for axis, size in zip(reference.axes, destination_shape)
-            if size != 1 and axis not in reference.original_axes
-        )
-        if missing_axes:
-            broadcasted_images[reference_key] = _Image(
-                data=reference.data,
-                axes=reference.axes,
-                metadata=reference.metadata,
-                original_axes=reference.original_axes + missing_axes,
-            )
-    return broadcasted_images
+
+def _select_reference_image(
+    images: _T.Dict[_T.Union[str, int], _Image],
+    broadcast: _T.Dict[_T.Union[str, int], str],
+) -> _T.Union[str, int]:
+    return min(images, key=lambda key: len(broadcast.get(key, '')))
+
+
+def _prepare_output_reference(reference: _Image, destination_shape: _T.Tuple[int, ...]) -> _Image:
+    if reference.original_axes is None:
+        return reference
+    missing_axes = ''.join(
+        axis for axis, size in zip(reference.axes, destination_shape)
+        if size != 1 and axis not in reference.original_axes
+    )
+    if not missing_axes:
+        return reference
+    return _Image(
+        data=reference.data,
+        axes=reference.axes,
+        metadata=reference.metadata,
+        original_axes=reference.original_axes + missing_axes,
+    )
 
 
 class ImageProcessor:
@@ -361,6 +361,7 @@ class BroadcastingImageProcessor(ImageProcessor):
 
         # Resolve output dimensions and create broadcast views for metadata selection.
         self.destination_shape = _get_broadcast_destination_shape(original_inputs, self.broadcast)
+        reference_key = _select_reference_image(original_inputs, self.broadcast)
         broadcasted_images = _broadcast_input_images(
             original_inputs,
             self.broadcast,
@@ -376,7 +377,7 @@ class BroadcastingImageProcessor(ImageProcessor):
         }
         super().__init__(*positional_images, **named_images)
         self.inputs = _ImmutableDict(broadcasted_images)
-        self.image0 = broadcasted_images[next(iter(broadcasted_images))]
+        self.image0 = _prepare_output_reference(broadcasted_images[reference_key], self.destination_shape)
 
     def process(
         self,
