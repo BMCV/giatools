@@ -5,6 +5,8 @@ Unit tests for the `giatools.image_processor` module.
 import unittest
 import unittest.mock
 
+import numpy as np
+
 import giatools.image_processor
 
 
@@ -52,6 +54,35 @@ class ImageProcessor__process(ImageProcessorTestCase):
                 self.image1.iterate_jointly.side_effect = error()
                 with self.assertRaises(error):
                     next(iter(self.image_processor.process('YX')))
+
+
+class BroadcastingImageProcessor(ImageProcessorTestCase):
+
+    def test__destination_shape_and_sections(self):
+        image = giatools.image_processor._Image(
+            np.zeros((3, 4, 5)), axes='CYX', original_axes='CYX',
+        )
+        mask = giatools.image_processor._Image(
+            np.zeros((1, 4, 5)), axes='CYX', original_axes='YX',
+        )
+        processor = giatools.image_processor.BroadcastingImageProcessor(
+            image=image,
+            mask=mask,
+            broadcast_axes={'mask': 'C'},
+        )
+        self.assertEqual(processor.destination_shape, (3, 4, 5))
+        self.assertIs(processor.inputs['image'], image)
+        self.assertIs(processor.inputs['mask'], mask)
+
+    def test__invalid_broadcast_axes(self):
+        image = giatools.image_processor._Image(np.zeros((4, 5)), axes='YX')
+        mask = giatools.image_processor._Image(np.zeros((1, 5)), axes='YX')
+        with self.assertRaises(ValueError):
+            giatools.image_processor.BroadcastingImageProcessor(
+                image=image,
+                mask=mask,
+                broadcast_axes={'mask': 'C'},
+            )
 
 
 class ImageProcessor__create_output_image(ImageProcessorTestCase):

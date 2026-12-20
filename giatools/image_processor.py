@@ -221,6 +221,133 @@ class ImageProcessor:
             raise ValueError(f'Output image with key "{key}" already exists.')
 
 
+class BroadcastingImageProcessor(ImageProcessor):
+    """
+    Processes input images that may contain singleton dimensions which are broadcast along selected axes.
+
+    The `broadcast_axes` mapping associates input keys with the axes along which that input may be broadcast.
+    Output data uses the resolved destination shape, while yielded input sections retain the non-broadcasted
+    original shape of each input image.
+    """
+
+    broadcast_axes: _ImmutableDict[_T.Union[str, int], str]
+    """
+    Mapping of input keys to axes along which the respective input may be broadcast.
+    """
+
+    destination_shape: _T.Tuple[int, ...]
+    """
+    Shape used for output images.
+    """
+
+    def __init__(
+        self,
+        *args: _Image,
+        broadcast_axes: _T.Optional[_T.Dict[_T.Union[str, int], str]] = None,
+        **kwargs: _Image,
+    ):
+        self.inputs = _ImmutableDict(
+            {key: input for key, input in enumerate(args)} | kwargs
+        )
+        self.outputs = dict()
+        broadcast_axes = broadcast_axes or dict()
+        self.broadcast_axes = _ImmutableDict({
+            key: axes for key, axes in broadcast_axes.items()
+            if key in self.inputs
+        })
+
+        if len(self.inputs) == 0:
+            raise ValueError('At least one input image must be provided.')
+
+        axes = next(iter(self.inputs.values())).axes
+        if any(image.axes != axes for image in self.inputs.values()):
+            raise ValueError('All input images must have the same axes.')
+        shape = []
+        for index, axis in enumerate(axes):
+            sizes = {
+                image.shape[index]
+                for key, image in self.inputs.items()
+                if axis not in self.broadcast_axes.get(key, '')
+            }
+            if not sizes:
+                raise ValueError(f'Output shape is undetermined: No input determines axis "{axis}".')
+            if len(sizes) != 1:
+                raise ValueError(f'Input sizes for non-broadcast axis "{axis}" must match.')
+            shape.append(sizes.pop())
+        self.destination_shape = tuple(shape)
+
+        for key, image in self.inputs.items():
+            axes_to_broadcast = self.broadcast_axes.get(key, '')
+            if not set(axes_to_broadcast).issubset(image.axes):
+                raise ValueError(
+                    f'Input image "{key}" has no axes required by broadcast_axes "{axes_to_broadcast}".'
+                )
+            for axis, source, target in zip(image.axes, image.shape, self.destination_shape):
+                if source != target and (axis not in axes_to_broadcast or source != 1):
+                    raise ValueError(f'Input image "{key}" cannot be broadcast along axis "{axis}".')
+
+        reference_key = sorted(
+            self.inputs,
+            key=lambda key: len(self.broadcast_axes.get(key, '')),
+        )[0]
+        reference = self.inputs[reference_key]
+        data = _np.broadcast_to(reference.data, self.destination_shape)
+        missing_axes = ''.join(
+            axis for axis, size in zip(reference.axes, self.destination_shape)
+            if size != 1 and axis not in (reference.original_axes or '')
+        )
+        original_axes = reference.original_axes
+        if missing_axes and original_axes is not None:
+            original_axes += missing_axes
+        self.image0 = _Image(
+            data=data,
+            axes=reference.axes,
+            original_axes=original_axes,
+            metadata=_copy.deepcopy(reference.metadata),
+        )
+
+    def process(
+        self,
+        joint_axes: str,
+        output_dtype_hints: _T.Optional[_T.Dict[_T.Any, OutputDTypeHint]] = None,
+    ) -> _T.Iterator['ProcessorIteration']:
+        output_dtype_hints = _ImmutableDict(output_dtype_hints or dict())
+        for key, dtype_hint in output_dtype_hints.items():
+            if dtype_hint not in _T.get_args(OutputDTypeHint):
+                raise ValueError(
+                    f'Invalid dtype hint "{dtype_hint}" for output image with key "{key}".'
+                )
+
+        for destination_slice, reference_section in self.image0.iterate_jointly(joint_axes):
+            del reference_section  # The reference section is used only to validate the iteration.
+            input_sections = dict()
+            for key, image in self.inputs.items():
+                source_slice = list(destination_slice)
+                axes_to_broadcast = self.broadcast_axes.get(key, '')
+                for axis_index, axis in enumerate(image.axes):
+                    if image.shape[axis_index] != self.destination_shape[axis_index] and axis in axes_to_broadcast:
+                        source_slice[axis_index] = (
+                            slice(0, 1) if destination_slice[axis_index] == slice(None)
+                            else 0
+                        )
+                arr = image.data[tuple(source_slice)]
+                section_axes = ''.join(filter(lambda axis: axis in joint_axes, image.axes))
+                input_sections[key] = _Image(
+                    data=arr,
+                    axes=section_axes,
+                    metadata=image.metadata,
+                    original_axes=section_axes,
+                ).reorder_axes_like(joint_axes)
+
+            yield ProcessorIteration(
+                self,
+                _ImmutableDict(input_sections),
+                destination_slice,
+                joint_axes,
+                output_dtype_hints,
+            )
+
+
 class ProcessorIteration:
     """
     Represents a single iteration of an :py:class:`ImageProcessor`, providing access to corresponding input and output

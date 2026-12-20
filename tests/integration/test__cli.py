@@ -252,15 +252,15 @@ class ToolBaseplate(unittest.TestCase):
                 tool.add_input_image('mask', broadcast_axes='C')
                 tool.add_input_image('image')
                 tool.args = types.SimpleNamespace(input_images={'mask': mask_image, 'image': image})
-                self.assertEqual(tool.output_shape, data.shape)
                 for section in tool.run(joint_axes, write_output_images=False):
                     section['output'] = section['image'].data * section['mask'].data
                 np.testing.assert_array_equal(tool.processor.outputs['output'].data, data * mask)
                 self.assertIs(tool.args.input_images['mask'], mask_image)
                 self.assertEqual(mask_image.shape, (2, 1, 4, 5))
-                self.assertFalse(tool.processor.inputs['mask'].data.flags.writeable)
+                self.assertTrue(tool.processor.inputs['mask'].data.flags.writeable)
                 self.assertIs(tool.processor.inputs['mask'].metadata, mask_image.metadata)
-                self.assertIs(tool.processor.image0, image)
+                self.assertEqual(tool.processor.destination_shape, data.shape)
+                self.assertEqual(tool.processor.image0.metadata, image.metadata)
                 self.assertEqual(tool.processor.outputs['output'].original_axes, 'TCYX')
                 self.assertEqual(tool.processor.outputs['output'].metadata, image.metadata)
 
@@ -289,7 +289,6 @@ class ToolBaseplate(unittest.TestCase):
                 input_images={'first': first, 'second': second},
                 output_filepaths={'output': output_path}, verbose=False,
             )
-            self.assertEqual(tool.output_shape, (2, 3, 4))
             for section in tool.run('YX'):
                 section['output'] = section['first'].data + section['second'].data
             output = giatools.image.Image.read(output_path, normalize_axes=None)
@@ -335,9 +334,6 @@ class ToolBaseplate(unittest.TestCase):
         tool.args = types.SimpleNamespace(input_images={'mask': giatools.image.Image(np.zeros((2, 3)), axes='YX')})
         with self.assertRaisesRegex(ValueError, 'No input determines axis "Y"'):
             tool.create_processor()
-        with self.assertRaisesRegex(ValueError, 'No input determines axis "Y"'):
-            _ = tool.output_shape
-
         tool.args.input_images['image'] = giatools.image.Image(np.zeros((1, 3)), axes='YX')
         with self.assertRaisesRegex(ValueError, 'cannot be broadcast'):
             tool.create_processor()
@@ -365,10 +361,8 @@ class ToolBaseplate(unittest.TestCase):
         })
         with self.assertRaisesRegex(ValueError, 'non-broadcast axis'):
             tool.create_processor()
-        with self.assertRaisesRegex(ValueError, 'non-broadcast axis'):
-            _ = tool.output_shape
 
-    def test__output_shape_tracks_non_broadcast_inputs(self):
+    def test__destination_shape_tracks_input_axes(self):
         tool = giatools.cli.ToolBaseplate(params_required=False)
         tool.add_input_image('mask', broadcast_axes='Y')
         tool.add_input_image('image')
@@ -378,10 +372,11 @@ class ToolBaseplate(unittest.TestCase):
             'image': giatools.image.Image(np.zeros((2, 3)), axes='YX'),
             'other': giatools.image.Image(np.zeros((2, 3)), axes='YX'),
         })
-        self.assertEqual(tool.output_shape, (2, 3))
+        processor = tool.create_processor()
+        self.assertEqual(processor.destination_shape, (2, 3))
         tool.args.input_images['other'] = giatools.image.Image(np.zeros((2, 3)), axes='XY')
         with self.assertRaisesRegex(ValueError, 'same axes'):
-            _ = tool.output_shape
+            tool.create_processor()
 
     @minimum_python_version(3, 11)
     @random_io_test(shape=(10, 10), dtype=bool, ext='tiff')
