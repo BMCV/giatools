@@ -89,25 +89,24 @@ class ToolBaseplate:
         self.parser.add_argument('--verbose', action='store_true', default=False)
         self.input_keys = list()
         self.output_keys = list()
-        self._broadcast_keys = set()
+        self._broadcast_axes = dict()
 
     def _require_unused_key(self, key: str):
         if key in self.input_keys or key in self.output_keys:
             raise ValueError(f'Key "{key}" already exists.')
 
-    def add_input_image(self, key: str, required: bool = True, broadcast: bool = False):
+    def add_input_image(self, key: str, required: bool = True, broadcast_axes: str = ''):
         """
         Add a named input image argument to the parser.
 
-        If `broadcast` is true, the image does not determine the output shape and its singleton dimensions are
-        broadcast to the shape of the non-broadcast inputs. Input files are normalized to the same axes when read, so
-        their original axes may differ (e.g., YX and YXC). Non-broadcast inputs must have the same normalized shape.
-        At least one input image must be non-broadcast. The first such input supplies the output axes and metadata.
-        Broadcasting does not modify the image in `args.input_images`.
+        An image's singleton dimensions may be broadcast only along axes named in `broadcast_axes`. For each axis,
+        its output size is determined by the provided inputs that do not broadcast that axis; at least one such input
+        is required, and their sizes must agree. Input files are normalized when read, so their original axes may
+        differ (e.g., YX and YXC). Broadcasting does not modify the image in `args.input_images`.
 
         Example::
 
-            tool.add_input_image('mask', broadcast=True)
+            tool.add_input_image('mask', broadcast_axes='C')
             tool.add_input_image('image')
             tool.add_output_image('output')
             for section in tool.run('YX'):
@@ -116,12 +115,13 @@ class ToolBaseplate:
                 )
 
         Raises:
-            ValueError: If the key is already used.
+            ValueError: If the key is already used or `broadcast_axes` contains duplicate axes.
         """
         self._require_unused_key(key)
+        if not isinstance(broadcast_axes, str) or len(set(broadcast_axes)) != len(broadcast_axes):
+            raise ValueError('broadcast_axes must be a string of unique axes.')
         self.input_keys.append(key)
-        if broadcast:
-            self._broadcast_keys.add(key)
+        self._broadcast_axes[key] = broadcast_axes
         self.parser.add_argument(f'--{key}', type=str, required=required)
 
     def add_output_image(self, key: str, required: bool = True):
@@ -205,22 +205,29 @@ class ToolBaseplate:
         """
         The shape of the output images, determined from the input images.
 
-        The shape of the output images corresponds to the shape of the first input image registered with
-        `broadcast=False`. Input images registered with `broadcast=True` do not influence the shape.
+        For each axis, the size is determined by the provided images that do not list that axis in `broadcast_axes`.
+        Their sizes must agree, and at least one such image must be provided for every axis.
 
         Raises:
-            ValueError: If no non-broadcast input is provided, or non-broadcast inputs have different shapes or axes.
+            ValueError: If input axes differ, an axis has no size reference, or reference sizes differ.
         """
         args = self.args or self.parse_args()
-        images = [image for key, image in args.input_images.items() if key not in self._broadcast_keys]
+        images = args.input_images
         if not images:
-            raise ValueError('Output shape is undetermined: At least one non-broadcast input image must be provided.')
-        shape = images[0].shape
-        if any(image.shape != shape or image.axes != images[0].axes for image in images[1:]):
-            raise ValueError(
-                'Output shape is undetermined: All non-broadcast input images must have the same shape and axes.'
-            )
-        return shape
+            raise ValueError('Output shape is undetermined: At least one input image must be provided.')
+        axes = next(iter(images.values())).axes
+        if any(image.axes != axes for image in images.values()):
+            raise ValueError('All input images must have the same axes.')
+        shape = []
+        for index, axis in enumerate(axes):
+            sizes = {image.shape[index] for key, image in images.items()
+                     if axis not in self._broadcast_axes.get(key, '')}
+            if not sizes:
+                raise ValueError(f'Output shape is undetermined: No input determines axis "{axis}".')
+            if len(sizes) != 1:
+                raise ValueError(f'Input sizes for non-broadcast axis "{axis}" must match.')
+            shape.append(sizes.pop())
+        return tuple(shape)
 
     def create_processor(self) -> _image_processor.ImageProcessor:
         """
@@ -231,19 +238,42 @@ class ToolBaseplate:
         The command line arguments are obtained via the :py:meth:`parse_args` method unless the :py:attr:`args`
         attribute is already populated (which has precedence).
 
-        Inputs registered with `broadcast=True` are broadcast to the non-broadcast input shape. Broadcast NumPy views
-        are read-only. Manually supplied input images must already have the same axes.
+        Inputs are broadcast only along their registered `broadcast_axes`. Broadcast NumPy views are read-only.
+        Manually supplied input images must already have the same axes.
+
+        Output metadata comes from the first input with the fewest broadcast axes. Its original axis order is used
+        for output, with any missing non-singleton output axes appended.
 
         Raises:
-            ValueError: If no non-broadcast input is provided, or inputs have incompatible shapes or axes.
+            ValueError: If output shape is undetermined or input axes or dimensions are incompatible.
         """
         args = self.args or self.parse_args()
         assert self.args is not None  # sanity check
         destination_shape = self.output_shape
-        non_broadcast = {key: image for key, image in args.input_images.items() if key not in self._broadcast_keys}
-        broadcast = {key: image for key, image in args.input_images.items() if key in self._broadcast_keys}
-        input_images = dict(non_broadcast)
-        input_images.update(zip(broadcast, _broadcast_inputs(destination_shape, list(broadcast.values()))))
+        ordered_keys = sorted(args.input_images, key=lambda key: len(self._broadcast_axes.get(key, '')))
+        for key in ordered_keys:
+            image = args.input_images[key]
+            broadcast_axes = self._broadcast_axes.get(key, '')
+            if not set(broadcast_axes).issubset(image.axes):
+                raise ValueError(f'Input image "{key}" has no axes required by broadcast_axes "{broadcast_axes}".')
+            for axis, source, target in zip(image.axes, image.shape, destination_shape):
+                if source != target and (axis not in broadcast_axes or source != 1):
+                    raise ValueError(f'Input image "{key}" cannot be broadcast along axis "{axis}".')
+        input_images = dict(zip(
+            ordered_keys,
+            _broadcast_inputs(destination_shape, [args.input_images[key] for key in ordered_keys]),
+        ))
+        reference = input_images[ordered_keys[0]]
+        if reference.original_axes is not None:
+            missing_axes = ''.join(
+                axis for axis, size in zip(reference.axes, destination_shape)
+                if size != 1 and axis not in reference.original_axes
+            )
+            if missing_axes:
+                input_images[ordered_keys[0]] = _image.Image(
+                    reference.data, axes=reference.axes, metadata=reference.metadata,
+                    original_axes=reference.original_axes + missing_axes,
+                )
         self.processor = _image_processor.ImageProcessor(**input_images)
         return self.processor
 

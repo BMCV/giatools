@@ -100,10 +100,16 @@ class ToolBaseplate__add_input_image(MockedTestCase):
         self.assertEqual(self.tool.input_keys, ['input1'])
         self.tool.parser.add_argument.assert_called_with('--input1', type=str, required=False)
 
-    def test__broadcast(self):
-        self.tool.add_input_image('mask', broadcast=True)
-        self.assertEqual(self.tool._broadcast_keys, {'mask'})
+    def test__broadcast_axes(self):
+        self.tool.add_input_image('mask', broadcast_axes='C')
+        self.assertEqual(self.tool._broadcast_axes, {'mask': 'C'})
         self.tool.parser.add_argument.assert_called_with('--mask', type=str, required=True)
+
+    def test__invalid_broadcast_axes(self):
+        for value in ('CC', True):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.tool.add_input_image('mask', broadcast_axes=value)
+        self.assertEqual(self.tool.input_keys, [])
 
     def test__repeated(self):
         self.tool.add_input_image('input1')
@@ -345,7 +351,7 @@ class ToolBaseplate__create_processor(MockedTestCase):
         self.tool.input_keys = ['input']
         self.args = unittest.mock.MagicMock()
         self.args.input_images = {
-            'input': unittest.mock.Mock(),
+            'input': unittest.mock.Mock(shape=(2, 3), axes='YX', original_axes='YX'),
         }
 
     def _verify(self, processor):
