@@ -246,6 +246,8 @@ class ToolBaseplate(unittest.TestCase):
         mask = np.arange(2 * 1 * 4 * 5).reshape(2, 1, 4, 5) % 2
         image = giatools.image.Image(data, axes='TCYX', original_axes='TCYX')
         mask_image = giatools.image.Image(mask, axes='TCYX', original_axes='TYX')
+        image.metadata.unit = 'um'
+        mask_image.metadata.unit = 'nm'
         for joint_axes in ('YX', 'CYX', 'XYC'):
             with self.subTest(joint_axes=joint_axes):
                 tool = giatools.cli.ToolBaseplate(params_required=False)
@@ -260,9 +262,9 @@ class ToolBaseplate(unittest.TestCase):
                 self.assertFalse(tool.processor.inputs['mask'].data.flags.writeable)
                 self.assertIs(tool.processor.inputs['mask'].metadata, mask_image.metadata)
                 self.assertEqual(tool.processor.destination_shape, data.shape)
-                self.assertEqual(tool.processor.image0.metadata, image.metadata)
-                self.assertEqual(tool.processor.outputs['output'].original_axes, 'TCYX')
-                self.assertEqual(tool.processor.outputs['output'].metadata, image.metadata)
+                self.assertEqual(tool.processor.image0.metadata, mask_image.metadata)
+                self.assertEqual(tool.processor.outputs['output'].original_axes, 'TYXC')
+                self.assertEqual(tool.processor.outputs['output'].metadata, mask_image.metadata)
 
     @minimum_python_version(3, 11)
     def test__broadcast_multiple_singleton_axes(self):
