@@ -205,8 +205,7 @@ class ImageProcessor:
 
     image0: _Image
     """
-    A reference image used to determine the shape, axes, and metadata of the output images. In the base implementation
-    of this class, this is an input image.
+    A reference image used to determine the shape, axes, and metadata of the output images. By default, this is the first input image (unless overridden manually or by a derived class).
     """
 
     inputs: _ImmutableDict[_T.Union[str, int], _Image]
