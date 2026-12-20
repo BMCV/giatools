@@ -2,6 +2,8 @@ import argparse
 import json
 import types
 
+import numpy as _np
+
 from . import (
     image as _image,
     image_processor as _image_processor,
@@ -66,20 +68,36 @@ class ToolBaseplate:
         self.parser.add_argument('--verbose', action='store_true', default=False)
         self.input_keys = list()
         self.output_keys = list()
+        self._broadcast_channel_keys = set()
 
     def _require_unused_key(self, key: str):
         if key in self.input_keys or key in self.output_keys:
             raise ValueError(f'Key "{key}" already exists.')
 
-    def add_input_image(self, key: str, required: bool = True):
+    def add_input_image(self, key: str, required: bool = True, broadcast_channels: bool = False):
         """
         Add a named input image argument to the parser.
+
+        If `broadcast_channels` is true, a single-channel input is repeated across the channels of the first provided
+        input image. All other axes and dimensions must match. This is useful for applying a single-channel mask to
+        each channel of an image. The first provided input determines the output shape, axes, and metadata, so register
+        the multi-channel image before the mask. Broadcasting does not modify the image in `args.input_images`.
+
+        For example::
+
+            tool.add_input_image('image')
+            tool.add_input_image('mask', broadcast_channels=True)
+            tool.add_output_image('output')
+            for section in tool.run('YX'):
+                section['output'] = section['image'].data * (section['mask'].data != 0)
 
         Raises:
             ValueError: If the key is already used.
         """
         self._require_unused_key(key)
         self.input_keys.append(key)
+        if broadcast_channels:
+            self._broadcast_channel_keys.add(key)
         self.parser.add_argument(f'--{key}', type=str, required=required)
 
     def add_output_image(self, key: str, required: bool = True):
@@ -166,10 +184,34 @@ class ToolBaseplate:
 
         The command line arguments are obtained via the :py:meth:`parse_args` method unless the :py:attr:`args`
         attribute is already populated (which has precedence).
+
+        Inputs registered with `broadcast_channels=True` are broadcast to the first provided input's channel count
+        when their other dimensions and axes match. Sections containing the C axis include the repeated channels;
+        sections without it receive the corresponding channel independently. Broadcast data is read-only.
         """
         args = self.args or self.parse_args()
         assert self.args is not None  # sanity check
-        self.processor = _image_processor.ImageProcessor(**args.input_images)
+        input_images = dict(args.input_images)
+        if input_images:
+            reference = next(iter(input_images.values()))
+            for key in self._broadcast_channel_keys & input_images.keys():
+                image = input_images[key]
+                if image.axes != reference.axes or 'C' not in image.axes:
+                    continue
+                channel_axis = image.axes.index('C')
+                if (
+                    image.shape[channel_axis] == 1
+                    and image.shape[:channel_axis] + image.shape[channel_axis + 1:]
+                    == reference.shape[:channel_axis] + reference.shape[channel_axis + 1:]
+                    and image.shape != reference.shape
+                ):
+                    input_images[key] = _image.Image(
+                        _np.broadcast_to(image.data, reference.shape),
+                        axes=image.axes,
+                        metadata=image.metadata,
+                        original_axes=image.original_axes,
+                    )
+        self.processor = _image_processor.ImageProcessor(**input_images)
         return self.processor
 
     def write_output_images(self):

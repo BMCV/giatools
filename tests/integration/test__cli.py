@@ -35,7 +35,7 @@ if __name__ == '__main__':
 
     tool = giatools.cli.ToolBaseplate('ToolBaseplate Test', params_required=False)
     tool.add_input_image('input1')
-    tool.add_input_image('input2', required=False)
+    tool.add_input_image('input2', required=False, broadcast_channels=True)
     tool.add_output_image('output')
     tool.parse_args()
 
@@ -106,6 +106,24 @@ class ToolBaseplate__cli(unittest.TestCase):
             self.assertEqual(result.stdout, '')
 
     @minimum_python_version(3, 11)
+    def test__single_channel_mask(self):
+        with tempfile.TemporaryDirectory() as temp_path:
+            mask_filepath = str(pathlib.Path(temp_path) / 'mask.png')
+            output_filepath = str(pathlib.Path(temp_path) / 'output.png')
+            mask = np.arange(100, dtype=np.uint8).reshape(10, 10)
+            giatools.image.Image(mask, axes='YX').write(mask_filepath)
+            self._run_cli(
+                '--input1', 'tests/data/input4_uint8.png',
+                '--input2', mask_filepath,
+                '--output', output_filepath,
+            )
+            input_image = giatools.image.Image.read('tests/data/input4_uint8.png', normalize_axes=None)
+            output_image = giatools.image.Image.read(output_filepath, normalize_axes=None)
+            expected = (input_image.data > mask[..., None]).astype(np.uint8) * 255
+            np.testing.assert_array_equal(output_image.data, expected)
+            self.assertEqual(output_image.axes, 'YXC')
+
+    @minimum_python_version(3, 11)
     def test__one_input(self):
         with tempfile.TemporaryDirectory() as temp_path:
             output_filepath = str(pathlib.Path(temp_path) / 'output.png')
@@ -166,6 +184,45 @@ class ToolBaseplate__cli(unittest.TestCase):
 
 
 class ToolBaseplate(unittest.TestCase):
+
+    @minimum_python_version(3, 11)
+    def test__broadcast_channels(self):
+        data = np.arange(2 * 3 * 4 * 5).reshape(2, 3, 4, 5)
+        mask = np.arange(2 * 1 * 4 * 5).reshape(2, 1, 4, 5) % 2
+        image = giatools.image.Image(data, axes='TCYX', original_axes='TCYX')
+        mask_image = giatools.image.Image(mask, axes='TCYX', original_axes='TYX')
+        for joint_axes in ('YX', 'CYX', 'XYC'):
+            with self.subTest(joint_axes=joint_axes):
+                tool = giatools.cli.ToolBaseplate(params_required=False)
+                tool.add_input_image('image')
+                tool.add_input_image('mask', broadcast_channels=True)
+                tool.args = types.SimpleNamespace(input_images={'image': image, 'mask': mask_image})
+                for section in tool.run(joint_axes, write_output_images=False):
+                    section['output'] = section['image'].data * section['mask'].data
+                np.testing.assert_array_equal(tool.processor.outputs['output'].data, data * mask)
+                self.assertIs(tool.args.input_images['mask'], mask_image)
+                self.assertEqual(mask_image.shape, (2, 1, 4, 5))
+                self.assertFalse(tool.processor.inputs['mask'].data.flags.writeable)
+                self.assertIs(tool.processor.inputs['mask'].metadata, mask_image.metadata)
+
+    def test__broadcast_channels_rejects_other_mismatches(self):
+        image = giatools.image.Image(np.zeros((2, 3, 4, 5)), axes='TCYX')
+        for shape, axes, broadcast in (
+            ((2, 1, 4, 5), 'TCYX', False),
+            ((2, 1, 4, 6), 'TCYX', True),
+            ((2, 2, 4, 5), 'TCYX', True),
+            ((2, 1, 4, 5), 'TZYX', True),
+        ):
+            with self.subTest(shape=shape, axes=axes, broadcast=broadcast):
+                tool = giatools.cli.ToolBaseplate(params_required=False)
+                tool.add_input_image('image')
+                tool.add_input_image('mask', broadcast_channels=broadcast)
+                tool.args = types.SimpleNamespace(input_images={
+                    'image': image,
+                    'mask': giatools.image.Image(np.zeros(shape), axes=axes),
+                })
+                with self.assertRaisesRegex(ValueError, 'same shape and axes'):
+                    tool.create_processor()
 
     @minimum_python_version(3, 11)
     @random_io_test(shape=(10, 10), dtype=bool, ext='tiff')
