@@ -211,10 +211,10 @@ class ToolBaseplate:
         args = self.args or self.parse_args()
         images = [image for key, image in args.input_images.items() if key not in self._broadcast_keys]
         if not images:
-            raise ValueError('At least one non-broadcast input image must be provided.')
+            raise ValueError('Output shape is undetermined: At least one non-broadcast input image must be provided.')
         shape = images[0].shape
         if any(image.shape != shape or image.axes != images[0].axes for image in images[1:]):
-            raise ValueError('All non-broadcast input images must have the same shape and axes.')
+            raise ValueError('Output shape is undetermined: All non-broadcast input images must have the same shape and axes.')
         return shape
 
     def create_processor(self) -> _image_processor.ImageProcessor:
