@@ -12,29 +12,23 @@ from . import (
 
 
 def _broadcast_inputs(
-    input_images: _T.Dict[str, _image.Image],
-    broadcast_keys: _T.Set[str],
-) -> _T.Dict[str, _image.Image]:
-    reference_key = next((key for key in input_images if key not in broadcast_keys), None)
-    if reference_key is None:
-        raise ValueError('At least one non-broadcast input image must be provided.')
-    reference = input_images[reference_key]
-    result = {reference_key: reference}
-    for key, image in input_images.items():
-        if key == reference_key:
-            continue
-        if key in broadcast_keys and image.axes == reference.axes and image.shape != reference.shape:
+    destination_shape: _T.Tuple[int, ...],
+    input_images: _T.List[_image.Image],
+) -> _T.List[_image.Image]:
+    result = []
+    for image in input_images:
+        if image.shape != destination_shape:
             try:
-                data = _np.broadcast_to(image.data, reference.shape)
+                data = _np.broadcast_to(image.data, destination_shape)
             except ValueError as exc:
-                raise ValueError(f'Input image "{key}" cannot be broadcast to the non-broadcast shape.') from exc
+                raise ValueError('Input image cannot be broadcast to the non-broadcast shape.') from exc
             image = _image.Image(
                 data,
                 axes=image.axes,
                 metadata=image.metadata,
                 original_axes=image.original_axes,
             )
-        result[key] = image
+        result.append(image)
     return result
 
 
@@ -206,6 +200,23 @@ class ToolBaseplate:
         if write_output_images:
             self.write_output_images()
 
+    @property
+    def output_shape(self) -> _T.Tuple[int, ...]:
+        """
+        The shape of the non-broadcast input images, determined from the parsed input images.
+
+        Raises:
+            ValueError: If no non-broadcast input is provided, or non-broadcast inputs have different shapes or axes.
+        """
+        args = self.args or self.parse_args()
+        images = [image for key, image in args.input_images.items() if key not in self._broadcast_keys]
+        if not images:
+            raise ValueError('At least one non-broadcast input image must be provided.')
+        shape = images[0].shape
+        if any(image.shape != shape or image.axes != images[0].axes for image in images[1:]):
+            raise ValueError('All non-broadcast input images must have the same shape and axes.')
+        return shape
+
     def create_processor(self) -> _image_processor.ImageProcessor:
         """
         Create a :py:class:`giatools.image_processor.ImageProcessor` with the input images parsed from the command
@@ -223,7 +234,11 @@ class ToolBaseplate:
         """
         args = self.args or self.parse_args()
         assert self.args is not None  # sanity check
-        input_images = _broadcast_inputs(args.input_images, self._broadcast_keys)
+        destination_shape = self.output_shape
+        non_broadcast = {key: image for key, image in args.input_images.items() if key not in self._broadcast_keys}
+        broadcast = {key: image for key, image in args.input_images.items() if key in self._broadcast_keys}
+        input_images = dict(non_broadcast)
+        input_images.update(zip(broadcast, _broadcast_inputs(destination_shape, list(broadcast.values()))))
         self.processor = _image_processor.ImageProcessor(**input_images)
         return self.processor
 
