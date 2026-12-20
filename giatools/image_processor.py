@@ -160,16 +160,17 @@ def _broadcast_input_images(
     return dict(zip(images, _broadcast_images(list(images.values()), destination_shape)))
 
 
-def _prepare_output_reference(
+def _select_reference_with_output_axes(
     images: _T.Dict[_T.Union[str, int], _Image],
     broadcast: _T.Dict[_T.Union[str, int], str],
     destination_shape: _T.Tuple[int, ...],
 ) -> _Image:
     """
-    Select the first image with the fewest broadcast axes as the output metadata reference.
+    Select the first image with the fewest broadcast axes as the reference for output metadata and axes.
 
-    Append any non-singleton output axes absent from the original axis order, so the output can be written without
-    squeezing those dimensions. The selected image is not modified.
+    If the reference has an original axis order, append any missing axes whose output dimensions are non-singleton.
+    This allows the CLI to normalize output to that order without attempting to squeeze those dimensions. The
+    selected image is not modified; if its axis order changes, a new image sharing its data and metadata is returned.
     """
     reference_key = min(images, key=lambda key: len(broadcast.get(key, '')))
     reference = images[reference_key]
@@ -398,7 +399,7 @@ class BroadcastingImageProcessor(ImageProcessor):
         self.inputs = _ImmutableDict(broadcasted_images)
 
         # Select output metadata and ensure the original axis order can represent the output shape.
-        self.image0 = _prepare_output_reference(broadcasted_images, self.broadcast, self.destination_shape)
+        self.image0 = _select_reference_with_output_axes(broadcasted_images, self.broadcast, self.destination_shape)
 
     def process(
         self,
