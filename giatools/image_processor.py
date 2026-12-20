@@ -339,7 +339,7 @@ class ImageProcessor:
 
 class BroadcastingImageProcessor(ImageProcessor):
     """
-    Processes input images that may contain singleton dimensions which are broadcast along selected axes.
+    Processes one or more images with compatible same shape and axes, while broadcasting singleton dimensions along selected axes, and yields one or more output images of the resulting shape.
 
     The `broadcast` mapping associates input keys with the axes along which that input may be broadcast.
     Output data uses the resolved destination shape, while yielded input sections retain the non-broadcasted
