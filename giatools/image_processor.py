@@ -201,7 +201,7 @@ def _get_image0_with_broadcasted_axes(
 
 class ImageProcessor:
     """
-    Processes one or more images with the same shape and axes, and yields one or more output images of the same shape.
+    Processes one or more images with the compatible shape and axes, and yields one or more output images. The base implementation only handles input and output images with the same shape and axes.
 
     Raises:
         ValueError: If no input images are provided, or if the input images do not have the same shape and axes.
