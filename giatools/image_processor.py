@@ -88,6 +88,12 @@ def _get_broadcast_destination_shape(
     images: _T.Dict[_T.Union[str, int], _Image],
     broadcast: _T.Dict[_T.Union[str, int], str],
 ) -> _T.Tuple[int, ...]:
+    """
+    Resolve each output dimension from inputs that do not broadcast the corresponding axis.
+
+    Raises:
+        ValueError: If there are no inputs, axes differ, or a dimension is undetermined or inconsistent.
+    """
     if not images:
         raise ValueError('At least one input image must be provided.')
     axes = next(iter(images.values())).axes
@@ -113,6 +119,9 @@ def _broadcast_images(
     images: _T.List[_Image],
     destination_shape: _T.Tuple[int, ...],
 ) -> _T.List[_Image]:
+    """
+    Return images with data broadcast to `destination_shape`, preserving axes and metadata.
+    """
     broadcast_images = []
     for image in images:
         data = _np.broadcast_to(image.data, destination_shape)
@@ -130,6 +139,12 @@ def _broadcast_input_images(
     broadcast: _T.Dict[_T.Union[str, int], str],
     destination_shape: _T.Tuple[int, ...],
 ) -> _T.Dict[_T.Union[str, int], _Image]:
+    """
+    Validate per-input broadcast axes and return broadcast images in the original input order.
+
+    Raises:
+        ValueError: If a broadcast axis is absent or an input dimension cannot be broadcast.
+    """
     # Check that every requested axis exists and each source dimension can be broadcast.
     for key, image in images.items():
         axes_to_broadcast = broadcast.get(key, '')
@@ -145,14 +160,19 @@ def _broadcast_input_images(
     return dict(zip(images, _broadcast_images(list(images.values()), destination_shape)))
 
 
-def _select_reference_image(
+def _prepare_output_reference(
     images: _T.Dict[_T.Union[str, int], _Image],
     broadcast: _T.Dict[_T.Union[str, int], str],
-) -> _T.Union[str, int]:
-    return min(images, key=lambda key: len(broadcast.get(key, '')))
+    destination_shape: _T.Tuple[int, ...],
+) -> _Image:
+    """
+    Select the first image with the fewest broadcast axes as the output metadata reference.
 
-
-def _prepare_output_reference(reference: _Image, destination_shape: _T.Tuple[int, ...]) -> _Image:
+    Append any non-singleton output axes absent from the original axis order, so the output can be written without
+    squeezing those dimensions. The selected image is not modified.
+    """
+    reference_key = min(images, key=lambda key: len(broadcast.get(key, '')))
+    reference = images[reference_key]
     if reference.original_axes is None:
         return reference
     missing_axes = ''.join(
@@ -359,9 +379,8 @@ class BroadcastingImageProcessor(ImageProcessor):
             if key in original_inputs
         })
 
-        # Resolve output dimensions and create broadcast views for metadata selection.
+        # Resolve output dimensions and broadcast inputs to satisfy the base processor shape requirement.
         self.destination_shape = _get_broadcast_destination_shape(original_inputs, self.broadcast)
-        reference_key = _select_reference_image(original_inputs, self.broadcast)
         broadcasted_images = _broadcast_input_images(
             original_inputs,
             self.broadcast,
@@ -377,7 +396,9 @@ class BroadcastingImageProcessor(ImageProcessor):
         }
         super().__init__(*positional_images, **named_images)
         self.inputs = _ImmutableDict(broadcasted_images)
-        self.image0 = _prepare_output_reference(broadcasted_images[reference_key], self.destination_shape)
+
+        # Select output metadata and ensure the original axis order can represent the output shape.
+        self.image0 = _prepare_output_reference(broadcasted_images, self.broadcast, self.destination_shape)
 
     def process(
         self,
