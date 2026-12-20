@@ -71,8 +71,9 @@ class BroadcastingImageProcessor(ImageProcessorTestCase):
             broadcast={'mask': 'C'},
         )
         self.assertEqual(processor.destination_shape, (3, 4, 5))
-        self.assertIs(processor.inputs['image'], image)
-        self.assertIs(processor.inputs['mask'], mask)
+        self.assertIs(processor._original_inputs['image'], image)
+        self.assertIs(processor._original_inputs['mask'], mask)
+        self.assertEqual(processor.inputs['mask'].shape, processor.destination_shape)
 
     def test__invalid_broadcast_axes(self):
         image = giatools.image_processor._Image(np.zeros((4, 5)), axes='YX')

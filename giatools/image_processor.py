@@ -348,25 +348,34 @@ class BroadcastingImageProcessor(ImageProcessor):
         **kwargs: _Image,
     ):
         # Collect the named and positional inputs.
-        self.inputs = _ImmutableDict(
+        original_inputs = _ImmutableDict(
             {key: input for key, input in enumerate(args)} | kwargs
         )
-        self.outputs = dict()
 
         # Keep broadcast configuration only for inputs that were provided.
         broadcast = broadcast or dict()
         self.broadcast = _ImmutableDict({
             key: axes for key, axes in broadcast.items()
-            if key in self.inputs
+            if key in original_inputs
         })
 
         # Resolve output dimensions and create broadcast views for metadata selection.
-        self.destination_shape = _get_broadcast_destination_shape(self.inputs, self.broadcast)
+        self.destination_shape = _get_broadcast_destination_shape(original_inputs, self.broadcast)
         broadcasted_images = _broadcast_input_images(
-            self.inputs,
+            original_inputs,
             self.broadcast,
             self.destination_shape,
         )
+        self._original_inputs = original_inputs
+
+        # Initialize the base processor with equally shaped broadcast views.
+        positional_images = [broadcasted_images[index] for index in range(len(args))]
+        named_images = {
+            key: image for key, image in broadcasted_images.items()
+            if isinstance(key, str)
+        }
+        super().__init__(*positional_images, **named_images)
+        self.inputs = _ImmutableDict(broadcasted_images)
         self.image0 = broadcasted_images[next(iter(broadcasted_images))]
 
     def process(
@@ -380,46 +389,25 @@ class BroadcastingImageProcessor(ImageProcessor):
         Broadcasted dimensions remain singleton in yielded sections. The destination slice determines
         which output values are populated in each iteration.
         """
-        # Validate output data type hints before iterating.
-        output_dtype_hints = _ImmutableDict(output_dtype_hints or dict())
-        for key, dtype_hint in output_dtype_hints.items():
-            if dtype_hint not in _T.get_args(OutputDTypeHint):
-                raise ValueError(
-                    f'Invalid dtype hint "{dtype_hint}" for output image with key "{key}".'
-                )
-
-        # Iterate using the destination image so every output slice is represented.
-        for destination_slice, reference_section in self.image0.iterate_jointly(joint_axes):
-            del reference_section  # The reference section is used only to validate the iteration.
-
-            # Extract one original-shaped section from every input image.
-            input_sections = dict()
-            for key, image in self.inputs.items():
-                source_slice = list(destination_slice)
-                axes_to_broadcast = self.broadcast.get(key, '')
-                for axis_index, axis in enumerate(image.axes):
-                    if image.shape[axis_index] != self.destination_shape[axis_index] and axis in axes_to_broadcast:
-                        source_slice[axis_index] = (
-                            slice(0, 1) if destination_slice[axis_index] == slice(None)
-                            else 0
-                        )
-                arr = image.data[tuple(source_slice)]
-                section_axes = ''.join(filter(lambda axis: axis in joint_axes, image.axes))
+        for section in super().process(joint_axes, output_dtype_hints=output_dtype_hints):
+            input_sections = dict(section._input_sections)
+            for key, axes in self.broadcast.items():
+                image = self._original_inputs[key]
+                input_section = input_sections[key]
+                slices = [slice(None)] * input_section.data.ndim
+                for axis in axes:
+                    image_axis = image.axes.index(axis)
+                    if image.shape[image_axis] == 1 and axis in input_section.axes:
+                        section_axis = input_section.axes.index(axis)
+                        slices[section_axis] = slice(0, 1)
                 input_sections[key] = _Image(
-                    data=arr,
-                    axes=section_axes,
-                    metadata=image.metadata,
-                    original_axes=section_axes,
-                ).reorder_axes_like(joint_axes)
-
-            # Yield one iteration with destination and original-sized input slices.
-            yield ProcessorIteration(
-                self,
-                _ImmutableDict(input_sections),
-                destination_slice,
-                joint_axes,
-                output_dtype_hints,
-            )
+                    data=input_section.data[tuple(slices)],
+                    axes=input_section.axes,
+                    metadata=input_section.metadata,
+                    original_axes=input_section.original_axes,
+                )
+            section._input_sections = _ImmutableDict(input_sections)
+            yield section
 
 
 class ProcessorIteration:

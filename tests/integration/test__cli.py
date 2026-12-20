@@ -257,7 +257,7 @@ class ToolBaseplate(unittest.TestCase):
                 np.testing.assert_array_equal(tool.processor.outputs['output'].data, data * mask)
                 self.assertIs(tool.args.input_images['mask'], mask_image)
                 self.assertEqual(mask_image.shape, (2, 1, 4, 5))
-                self.assertTrue(tool.processor.inputs['mask'].data.flags.writeable)
+                self.assertFalse(tool.processor.inputs['mask'].data.flags.writeable)
                 self.assertIs(tool.processor.inputs['mask'].metadata, mask_image.metadata)
                 self.assertEqual(tool.processor.destination_shape, data.shape)
                 self.assertEqual(tool.processor.image0.metadata, image.metadata)
