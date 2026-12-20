@@ -155,7 +155,7 @@ class ImageProcessor__process(ImageProcessorTestCase):
         )
 
     @minimum_python_version(3, 11)
-    def test__reference_selection_preserves_input_order_and_metadata(self):
+    def test__reference_uses_first_input_and_extends_its_axes(self):
         image = giatools.image.Image(np.arange(24).reshape(3, 2, 4), axes='CYX', original_axes='CYX')
         image.metadata.unit = 'um'
         mask = giatools.image.Image(np.ones((1, 2, 4)), axes='CYX', original_axes='YX')
@@ -164,15 +164,16 @@ class ImageProcessor__process(ImageProcessorTestCase):
             mask, image=image, broadcast={0: 'C'},
         )
         self.assertEqual(list(processor.inputs), [0, 'image'])
-        self.assertEqual(processor.image0.metadata.unit, 'um')
+        self.assertEqual(processor.image0.metadata.unit, 'nm')
+        self.assertEqual(processor.image0.original_axes, 'YXC')
         section = next(processor.process('CYX'))
         self.assertEqual(section[0].shape, (1, 2, 4))
         section['result'] = section['image'].data * section[0].data
-        self.assertEqual(processor.outputs['result'].metadata.unit, 'um')
-        self.assertEqual(processor.outputs['result'].original_axes, 'CYX')
+        self.assertEqual(processor.outputs['result'].metadata.unit, 'nm')
+        self.assertEqual(processor.outputs['result'].original_axes, 'YXC')
         np.testing.assert_array_equal(processor.outputs['result'].data, image.data)
 
-    def test__reference_selection_ties_use_first_input(self):
+    def test__reference_uses_first_named_input(self):
         first = giatools.image.Image(np.zeros((2, 3)), axes='YX', original_axes='YX')
         second = giatools.image.Image(np.zeros((2, 3)), axes='YX', original_axes='YX')
         first.metadata.unit = 'um'

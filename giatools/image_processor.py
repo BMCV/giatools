@@ -162,27 +162,23 @@ def _broadcast_input_images(
 
 def _get_image0_with_broadcasted_axes(
     images: _T.Dict[_T.Union[str, int], _Image],
-    broadcast: _T.Dict[_T.Union[str, int], str],
     destination_shape: _T.Tuple[int, ...],
 ) -> _Image:
     """
-    Get an output reference based on the first input image with the fewest broadcast axes.
+    Get an output reference based on the first input image.
 
-    If the selected image has an original axis order, append any missing axes with non-singleton output dimensions.
+    If the first image has an original axis order, append any missing axes with non-singleton output dimensions.
     The CLI normalizes output to this order; omitting such an axis would attempt to squeeze a dimension larger than
     one and fail.
 
-    For example, consider inputs normalized to `CYX`: the first has shape `(1, 3, 4)`, original axes `YX`, and
-    broadcasts `C`; the second has shape `(2, 1, 4)`, original axes `CX`, and broadcasts `Y`. Both have one broadcast
-    axis, so the first is selected. The output shape is `(2, 3, 4)`, and its `C` dimension cannot be squeezed to
-    normalize to `YX`. The returned reference therefore has original axes `YXC`, allowing the CLI to reorder the
-    output without dropping channels.
+    For example, if the first input has shape `(1, 3, 4)` and original axes `YX`, while the output shape is
+    `(2, 3, 4)`, its `C` dimension cannot be squeezed to normalize to `YX`. The returned reference therefore has
+    original axes `YXC`, allowing the CLI to reorder the output without dropping channels.
 
-    The selected image is returned unchanged if no axes need to be added, including when its original axes are
-    unknown. Otherwise, a new image is returned, sharing the data and metadata with the selected image.
+    The first image is returned unchanged if no axes need to be added, including when its original axes are unknown.
+    Otherwise, a new image is returned, sharing the data and metadata with the first image.
     """
-    reference_key = min(images, key=lambda key: len(broadcast.get(key, '')))
-    reference = images[reference_key]
+    reference = next(iter(images.values()))
     if reference.original_axes is None:
         return reference
     missing_axes = ''.join(
@@ -408,8 +404,8 @@ class BroadcastingImageProcessor(ImageProcessor):
         super().__init__(*positional_images, **named_images)
         self.inputs = _ImmutableDict(broadcasted_images)
 
-        # Select output metadata and ensure the original axis order can represent the output shape.
-        self.image0 = _get_image0_with_broadcasted_axes(broadcasted_images, self.broadcast, self.destination_shape)
+        # Use the first input's metadata and ensure its original axis order can represent the output shape.
+        self.image0 = _get_image0_with_broadcasted_axes(broadcasted_images, self.destination_shape)
 
     def process(
         self,
