@@ -99,7 +99,7 @@ class ToolBaseplate:
         """
         Add a named input image argument to the parser.
 
-        An image's singleton dimensions may be broadcast only along axes named in `broadcast_axes`. For each axis,
+        Singleton dimensions of an image may be broadcast only along axes named in `broadcast_axes`. For each axis,
         its output size is determined by the provided inputs that do not broadcast that axis; at least one such input
         is required, and their sizes must agree. Input files are normalized when read, so their original axes may
         differ (e.g., YX and YXC). Broadcasting does not modify the image in `args.input_images`.
