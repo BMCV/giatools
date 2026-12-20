@@ -160,7 +160,7 @@ def _broadcast_input_images(
     return dict(zip(images, _broadcast_images(list(images.values()), destination_shape)))
 
 
-def _get_broadcasted_reference_image(
+def _get_image0_with_broadcasted_axes(
     images: _T.Dict[_T.Union[str, int], _Image],
     broadcast: _T.Dict[_T.Union[str, int], str],
     destination_shape: _T.Tuple[int, ...],
@@ -409,7 +409,7 @@ class BroadcastingImageProcessor(ImageProcessor):
         self.inputs = _ImmutableDict(broadcasted_images)
 
         # Select output metadata and ensure the original axis order can represent the output shape.
-        self.image0 = _get_broadcasted_reference_image(broadcasted_images, self.broadcast, self.destination_shape)
+        self.image0 = _get_image0_with_broadcasted_axes(broadcasted_images, self.broadcast, self.destination_shape)
 
     def process(
         self,
