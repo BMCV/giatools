@@ -197,7 +197,8 @@ def _get_image0_with_broadcasted_axes(
 
 class ImageProcessor:
     """
-    Processes one or more images with the compatible shape and axes, and yields one or more output images. The base implementation only handles input and output images with the same shape and axes.
+    Processes one or more images with compatible shapes and axes, and yields one or more output images. The base
+    implementation only handles input and output images with the same shape and axes.
 
     Raises:
         ValueError: If no input images are provided, or if the input images do not have the same shape and axes.
@@ -205,7 +206,8 @@ class ImageProcessor:
 
     image0: _Image
     """
-    A reference image used to determine the shape, axes, and metadata of the output images. By default, this is the first input image (unless overridden manually or by a derived class).
+    A reference image used to determine the shape, axes, and metadata of the output images. By default, this is the
+    first input image (unless overridden manually or by a derived class).
     """
 
     inputs: _ImmutableDict[_T.Union[str, int], _Image]
@@ -334,7 +336,8 @@ class ImageProcessor:
 
 class BroadcastingImageProcessor(ImageProcessor):
     """
-    Processes one or more images with compatible same shape and axes, while broadcasting singleton dimensions along selected axes, and yields one or more output images of the resulting shape.
+    Processes one or more images with compatible shapes and axes, broadcasting singleton dimensions along selected
+    axes, and yields one or more output images of the resulting shape.
 
     The `broadcast` mapping associates input keys with the axes along which that input may be broadcast.
     Output data uses the resolved destination shape, while yielded input sections retain the non-broadcasted

@@ -181,8 +181,8 @@ class ToolBaseplate:
 
     def create_processor(self) -> _image_processor.ImageProcessor:
         """
-        Create a :py:class:`giatools.image_processor.BroadcastingImageProcessor` with the input images parsed from the command
-        line. The image processor is returned and also made available via the :py:attr:`processor` attribute.
+        Create a :py:class:`giatools.image_processor.BroadcastingImageProcessor` with the input images parsed from
+        the command line. The image processor is returned and made available via the :py:attr:`processor` attribute.
 
         The command line arguments are obtained via the :py:meth:`parse_args` method unless the :py:attr:`args`
         attribute is already populated (which has precedence).
@@ -190,7 +190,7 @@ class ToolBaseplate:
         Inputs are broadcast only along their registered `broadcast_axes`. Broadcast NumPy views are read-only.
         Manually supplied input images must already have the same axes.
 
-Output metadata comes from the first input image. Its original axis order is used for output, with any
+        Output metadata comes from the first input image. Its original axis order is used for output, with any
         missing non-singleton output axes appended.
 
         Raises:
