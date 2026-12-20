@@ -190,8 +190,8 @@ class ToolBaseplate:
         Inputs are broadcast only along their registered `broadcast_axes`. Broadcast NumPy views are read-only.
         Manually supplied input images must already have the same axes.
 
-        Output metadata comes from the first input with the fewest broadcast axes. Its original axis order is used
-        for output, with any missing non-singleton output axes appended.
+        Output metadata comes from the first provided input. Its original axis order is used for output, with any
+        missing non-singleton output axes appended.
 
         Raises:
             ValueError: If output shape is undetermined or input axes or dimensions are incompatible.
