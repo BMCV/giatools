@@ -121,6 +121,68 @@ class ImageProcessor__process(ImageProcessorTestCase):
         self.assertEqual(processor.outputs['result'].metadata, self.images[0].metadata)
 
     @minimum_python_version(3, 11)
+    def test__broadcasting_channels__sections_keep_original_shape(self):
+        image = giatools.image.Image(np.arange(3 * 4 * 5).reshape(3, 4, 5), axes='CYX')
+        mask = giatools.image.Image(np.ones((1, 4, 5)), axes='CYX')
+        processor = giatools.image_processor.BroadcastingImageProcessor(
+            image=image,
+            mask=mask,
+            broadcast={'mask': 'C'},
+        )
+        for joint_axes in ('YX', 'C'):
+            with self.subTest(joint_axes=joint_axes):
+                sections = list(processor.process(joint_axes))
+                self.assertGreater(len(sections), 0)
+                for section in sections:
+                    self.assertEqual(section['image'].axes, joint_axes)
+                    self.assertEqual(section['mask'].axes, joint_axes)
+                    self.assertEqual(section['mask'].shape, tuple(
+                        1 if axis == 'C' else section['image'].shape[
+                            joint_axes.index(axis)
+                        ] for axis in joint_axes
+                    ))
+
+        processor = giatools.image_processor.BroadcastingImageProcessor(
+            image=image,
+            mask=mask,
+            broadcast={'mask': 'C'},
+        )
+        for section in processor.process('YX'):
+            section['result'] = section['image'].data * section['mask'].data
+        np.testing.assert_array_equal(
+            processor.outputs['result'].data,
+            image.data * np.ones((1, 4, 5)),
+        )
+
+    @minimum_python_version(3, 11)
+    def test__reference_uses_first_input_and_extends_its_axes(self):
+        image = giatools.image.Image(np.arange(24).reshape(3, 2, 4), axes='CYX', original_axes='CYX')
+        image.metadata.unit = 'um'
+        mask = giatools.image.Image(np.ones((1, 2, 4)), axes='CYX', original_axes='YX')
+        mask.metadata.unit = 'nm'
+        processor = giatools.image_processor.BroadcastingImageProcessor(
+            mask, image=image, broadcast={0: 'C'},
+        )
+        self.assertEqual(list(processor.inputs), [0, 'image'])
+        self.assertEqual(processor.image0.metadata.unit, 'nm')
+        self.assertEqual(processor.image0.original_axes, 'YXC')
+        section = next(processor.process('CYX'))
+        self.assertEqual(section[0].shape, (1, 2, 4))
+        section['result'] = section['image'].data * section[0].data
+        self.assertEqual(processor.outputs['result'].metadata.unit, 'nm')
+        self.assertEqual(processor.outputs['result'].original_axes, 'YXC')
+        np.testing.assert_array_equal(processor.outputs['result'].data, image.data)
+
+    def test__reference_uses_first_named_input(self):
+        first = giatools.image.Image(np.zeros((2, 3)), axes='YX', original_axes='YX')
+        second = giatools.image.Image(np.zeros((2, 3)), axes='YX', original_axes='YX')
+        first.metadata.unit = 'um'
+        second.metadata.unit = 'nm'
+        processor = giatools.image_processor.BroadcastingImageProcessor(first=first, second=second)
+        self.assertEqual(list(processor.inputs), ['first', 'second'])
+        self.assertEqual(processor.image0.metadata.unit, 'um')
+
+    @minimum_python_version(3, 11)
     @permute_axes('YX', name='joint_axes')
     def test__2_mixed_inputs__2outputs(self, joint_axes):
         processor = giatools.image_processor.ImageProcessor(self.images[0], input2=self.images[1])

@@ -2,73 +2,11 @@ import argparse
 import json
 import types
 
-import numpy as _np
-
 from . import (
     image as _image,
     image_processor as _image_processor,
     typing as _T,
 )
-
-
-def _broadcast_images(
-    destination_shape: _T.Tuple[int, ...],
-    images: _T.List[_image.Image],
-) -> _T.List[_image.Image]:
-    broadcast_images = []
-    for image in images:
-        if image.shape != destination_shape:
-            try:
-                data = _np.broadcast_to(image.data, destination_shape)
-            except ValueError as exc:
-                raise ValueError('Input image cannot be broadcast to the non-broadcast shape.') from exc
-            image = _image.Image(
-                data,
-                axes=image.axes,
-                metadata=image.metadata,
-                original_axes=image.original_axes,
-            )
-        broadcast_images.append(image)
-    return broadcast_images
-
-
-def _broadcast_input_images(
-    input_images: _T.Dict[str, _image.Image],
-    broadcast_axes: _T.Dict[str, str],
-    destination_shape: _T.Tuple[int, ...],
-) -> _T.Dict[str, _image.Image]:
-    # Prioritize inputs with fewer broadcast axes for output metadata.
-    ordered_keys = sorted(input_images, key=lambda key: len(broadcast_axes.get(key, '')))
-
-    # Check that every requested axis exists and every size difference is broadcastable.
-    for key in ordered_keys:
-        image = input_images[key]
-        axes = broadcast_axes.get(key, '')
-        if not set(axes).issubset(image.axes):
-            raise ValueError(f'Input image "{key}" has no axes required by broadcast_axes "{axes}".')
-        for axis, source, target in zip(image.axes, image.shape, destination_shape):
-            if source != target and (axis not in axes or source != 1):
-                raise ValueError(f'Input image "{key}" cannot be broadcast along axis "{axis}".')
-
-    # Expand images to the resolved output shape.
-    images = dict(zip(
-        ordered_keys,
-        _broadcast_images(destination_shape, [input_images[key] for key in ordered_keys]),
-    ))
-
-    # Preserve the selected reference image metadata and represent expanded output axes.
-    reference = images[ordered_keys[0]]
-    if reference.original_axes is not None:
-        missing_axes = ''.join(
-            axis for axis, size in zip(reference.axes, destination_shape)
-            if size != 1 and axis not in reference.original_axes
-        )
-        if missing_axes:
-            images[ordered_keys[0]] = _image.Image(
-                reference.data, axes=reference.axes, metadata=reference.metadata,
-                original_axes=reference.original_axes + missing_axes,
-            )
-    return images
 
 
 class ToolBaseplate:
@@ -241,40 +179,10 @@ class ToolBaseplate:
         if write_output_images:
             self.write_output_images()
 
-    @property
-    def output_shape(self) -> _T.Tuple[int, ...]:
-        """
-        The shape of the output images, determined from the input images.
-
-        For each axis, the size is determined by the provided images that do not list that axis in `broadcast_axes`.
-        Their sizes must agree, and at least one such image must be provided for every axis.
-
-        Raises:
-            ValueError: If input axes differ, an axis has no size reference, or reference sizes differ.
-        """
-        args = self.args or self.parse_args()
-        images = args.input_images
-        if not images:
-            raise ValueError('Output shape is undetermined: At least one input image must be provided.')
-        axes = next(iter(images.values())).axes
-        if any(image.axes != axes for image in images.values()):
-            raise ValueError('All input images must have the same axes.')
-        shape = []
-        for index, axis in enumerate(axes):
-            sizes = {image.shape[index] for key, image in images.items()
-                     if axis not in self._broadcast_axes.get(key, '')}
-            if not sizes:
-                raise ValueError(f'Output shape is undetermined: No input determines axis "{axis}".')
-            if len(sizes) != 1:
-                raise ValueError(f'Input sizes for non-broadcast axis "{axis}" must match.')
-            shape.append(sizes.pop())
-        return tuple(shape)
-
     def create_processor(self) -> _image_processor.ImageProcessor:
         """
-        Create a :py:class:`giatools.image_processor.ImageProcessor` with the input images parsed from the command
-        line. The :py:class:`giatools.image_processor.ImageProcessor` is returned and also made available via the
-        :py:attr:`processor` attribute.
+        Create a :py:class:`giatools.image_processor.BroadcastingImageProcessor` with the input images parsed from the command
+        line. The image processor is returned and also made available via the :py:attr:`processor` attribute.
 
         The command line arguments are obtained via the :py:meth:`parse_args` method unless the :py:attr:`args`
         attribute is already populated (which has precedence).
@@ -282,16 +190,18 @@ class ToolBaseplate:
         Inputs are broadcast only along their registered `broadcast_axes`. Broadcast NumPy views are read-only.
         Manually supplied input images must already have the same axes.
 
-        Output metadata comes from the first input with the fewest broadcast axes. Its original axis order is used
-        for output, with any missing non-singleton output axes appended.
+Output metadata comes from the first input image. Its original axis order is used for output, with any
+        missing non-singleton output axes appended.
 
         Raises:
             ValueError: If output shape is undetermined or input axes or dimensions are incompatible.
         """
         args = self.args or self.parse_args()
         assert self.args is not None  # sanity check
-        input_images = _broadcast_input_images(args.input_images, self._broadcast_axes, self.output_shape)
-        self.processor = _image_processor.ImageProcessor(**input_images)
+        self.processor = _image_processor.BroadcastingImageProcessor(
+            broadcast=self._broadcast_axes,
+            **args.input_images,
+        )
         return self.processor
 
     def write_output_images(self):

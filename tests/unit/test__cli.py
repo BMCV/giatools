@@ -358,9 +358,12 @@ class ToolBaseplate__create_processor(MockedTestCase):
         }
 
     def _verify(self, processor):
-        self.cli_image_processor.ImageProcessor.assert_called_with(**self.args.input_images)
+        self.cli_image_processor.BroadcastingImageProcessor.assert_called_with(
+            broadcast=self.tool._broadcast_axes,
+            **self.args.input_images,
+        )
         self.assertIs(processor, self.tool.processor)
-        self.assertIs(processor, self.cli_image_processor.ImageProcessor.return_value)
+        self.assertIs(processor, self.cli_image_processor.BroadcastingImageProcessor.return_value)
 
     def test__without_args_attr(self, mock_parse_args):
 
@@ -380,7 +383,7 @@ class ToolBaseplate__create_processor(MockedTestCase):
         self._verify(processor)
 
     def test__repeated(self, mock_parse_args):
-        self.cli_image_processor.ImageProcessor.side_effect = lambda *args, **kwargs: unittest.mock.Mock()
+        self.cli_image_processor.BroadcastingImageProcessor.side_effect = lambda *args, **kwargs: unittest.mock.Mock()
         self.tool.args = self.args
         processor1 = self.tool.create_processor()
         processor2 = self.tool.create_processor()

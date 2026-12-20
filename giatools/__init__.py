@@ -10,7 +10,10 @@ from .image import (
     Image,
     default_normalized_axes,
 )
-from .image_processor import ImageProcessor as ImageProcessor
+from .image_processor import (
+    BroadcastingImageProcessor,
+    ImageProcessor,
+)
 from .version import __version__
 
 __all__ = [
@@ -18,6 +21,7 @@ __all__ = [
     'default_normalized_axes',
     'Image',
     'ImageProcessor',
+    'BroadcastingImageProcessor',
     'require_backend',
     'ToolBaseplate',
     'VERSION',

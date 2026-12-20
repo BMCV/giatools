@@ -84,9 +84,120 @@ def apply_output_dtype_hint(base_image: _Image, image: _Image, dtype_hint: Outpu
         )
 
 
+def _get_broadcast_destination_shape(
+    images: _T.Dict[_T.Union[str, int], _Image],
+    broadcast: _T.Dict[_T.Union[str, int], str],
+) -> _T.Tuple[int, ...]:
+    """
+    Resolve each output dimension from inputs that do not broadcast the corresponding axis.
+
+    Raises:
+        ValueError: If there are no inputs, axes differ, or a dimension is undetermined or inconsistent.
+    """
+    if not images:
+        raise ValueError('At least one input image must be provided.')
+    axes = next(iter(images.values())).axes
+    if any(image.axes != axes for image in images.values()):
+        raise ValueError('All input images must have the same axes.')
+
+    shape = []
+    for index, axis in enumerate(axes):
+        sizes = {
+            image.shape[index]
+            for key, image in images.items()
+            if axis not in broadcast.get(key, '')
+        }
+        if not sizes:
+            raise ValueError(f'Output shape is undetermined: No input determines axis "{axis}".')
+        if len(sizes) != 1:
+            raise ValueError(f'Input sizes for non-broadcast axis "{axis}" must match.')
+        shape.append(sizes.pop())
+    return tuple(shape)
+
+
+def _broadcast_images(
+    images: _T.List[_Image],
+    destination_shape: _T.Tuple[int, ...],
+) -> _T.List[_Image]:
+    """
+    Return images with data broadcast to `destination_shape`, preserving axes and metadata.
+    """
+    broadcast_images = []
+    for image in images:
+        data = _np.broadcast_to(image.data, destination_shape)
+        broadcast_images.append(_Image(
+            data=data,
+            axes=image.axes,
+            metadata=image.metadata,
+            original_axes=image.original_axes,
+        ))
+    return broadcast_images
+
+
+def _broadcast_input_images(
+    images: _T.Dict[_T.Union[str, int], _Image],
+    broadcast: _T.Dict[_T.Union[str, int], str],
+    destination_shape: _T.Tuple[int, ...],
+) -> _T.Dict[_T.Union[str, int], _Image]:
+    """
+    Validate per-input broadcast axes and return broadcast images in the original input order.
+
+    Raises:
+        ValueError: If a broadcast axis is absent or an input dimension cannot be broadcast.
+    """
+    # Check that every requested axis exists and each source dimension can be broadcast.
+    for key, image in images.items():
+        axes_to_broadcast = broadcast.get(key, '')
+        if not set(axes_to_broadcast).issubset(image.axes):
+            raise ValueError(
+                f'Input image "{key}" has no axes required by broadcast "{axes_to_broadcast}".'
+            )
+        for axis, source, target in zip(image.axes, image.shape, destination_shape):
+            if source != target and (axis not in axes_to_broadcast or source != 1):
+                raise ValueError(f'Input image "{key}" cannot be broadcast along axis "{axis}".')
+
+    # Broadcast the inputs to the destination shape.
+    return dict(zip(images, _broadcast_images(list(images.values()), destination_shape)))
+
+
+def _get_image0_with_broadcasted_axes(
+    images: _T.Dict[_T.Union[str, int], _Image],
+    destination_shape: _T.Tuple[int, ...],
+) -> _Image:
+    """
+    Get an output reference based on the first input image.
+
+    If the first image has an original axis order, append any missing axes with non-singleton output dimensions.
+    The CLI normalizes output to this order; omitting such an axis would attempt to squeeze a dimension larger than
+    one and fail.
+
+    For example, if the first input has shape `(1, 3, 4)` and original axes `YX`, while the output shape is
+    `(2, 3, 4)`, its `C` dimension cannot be squeezed to normalize to `YX`. The returned reference therefore has
+    original axes `YXC`, allowing the CLI to reorder the output without dropping channels.
+
+    The first image is returned unchanged if no axes need to be added, including when its original axes are unknown.
+    Otherwise, a new image is returned, sharing the data and metadata with the first image.
+    """
+    reference = next(iter(images.values()))
+    if reference.original_axes is None:
+        return reference
+    missing_axes = ''.join(
+        axis for axis, size in zip(reference.axes, destination_shape)
+        if size != 1 and axis not in reference.original_axes
+    )
+    if not missing_axes:
+        return reference
+    return _Image(
+        data=reference.data,
+        axes=reference.axes,
+        metadata=reference.metadata,
+        original_axes=reference.original_axes + missing_axes,
+    )
+
+
 class ImageProcessor:
     """
-    Processes one or more images with the same shape and axes, and yields one or more output images of the same shape.
+    Processes one or more images with the compatible shape and axes, and yields one or more output images. The base implementation only handles input and output images with the same shape and axes.
 
     Raises:
         ValueError: If no input images are provided, or if the input images do not have the same shape and axes.
@@ -94,7 +205,7 @@ class ImageProcessor:
 
     image0: _Image
     """
-    An input image that is used to determine the shape, axes, and metadata of the output images.
+    A reference image used to determine the shape, axes, and metadata of the output images. By default, this is the first input image (unless overridden manually or by a derived class).
     """
 
     inputs: _ImmutableDict[_T.Union[str, int], _Image]
@@ -219,6 +330,122 @@ class ImageProcessor:
             return _image
         else:
             raise ValueError(f'Output image with key "{key}" already exists.')
+
+
+class BroadcastingImageProcessor(ImageProcessor):
+    """
+    Processes one or more images with compatible same shape and axes, while broadcasting singleton dimensions along selected axes, and yields one or more output images of the resulting shape.
+
+    The `broadcast` mapping associates input keys with the axes along which that input may be broadcast.
+    Output data uses the resolved destination shape, while yielded input sections retain the non-broadcasted
+    original shape of each input image.
+
+    Example:
+
+        >>> import numpy as np
+        >>> from giatools import Image, BroadcastingImageProcessor
+        >>> image = Image(np.zeros((3, 4, 5)), axes='CYX')
+        >>> mask = Image(np.ones((1, 4, 5)), axes='CYX')
+        >>> proc = BroadcastingImageProcessor(
+        ...     image=image,
+        ...     mask=mask,
+        ...     broadcast={'mask': 'C'},
+        ... )
+        >>> for section in proc.process('YX'):
+        ...     section['result'] = (
+        ...         section['image'].data * section['mask'].data
+        ...     )
+        >>> proc.outputs['result'].shape
+        (3, 4, 5)
+    """
+
+    broadcast: _ImmutableDict[_T.Union[str, int], str]
+    """
+    Mapping of input keys to axes along which each input may be broadcast.
+    """
+
+    destination_shape: _T.Tuple[int, ...]
+    """
+    Shape used for output images.
+    """
+
+    def __init__(
+        self,
+        *args: _Image,
+        broadcast: _T.Optional[_T.Dict[_T.Union[str, int], str]] = None,
+        **kwargs: _Image,
+    ):
+        # Collect the named and positional inputs.
+        original_inputs = _ImmutableDict(
+            {key: input for key, input in enumerate(args)} | kwargs
+        )
+
+        # Keep broadcast configuration only for inputs that were provided.
+        broadcast = broadcast or dict()
+        self.broadcast = _ImmutableDict({
+            key: axes for key, axes in broadcast.items()
+            if key in original_inputs
+        })
+
+        # Resolve output dimensions and broadcast inputs to satisfy the base processor shape requirement.
+        self.destination_shape = _get_broadcast_destination_shape(original_inputs, self.broadcast)
+        broadcasted_images = _broadcast_input_images(
+            original_inputs,
+            self.broadcast,
+            self.destination_shape,
+        )
+        self._original_inputs = original_inputs
+
+        # Initialize the base processor with equally shaped broadcast views.
+        positional_images = [broadcasted_images[index] for index in range(len(args))]
+        named_images = {
+            key: image for key, image in broadcasted_images.items()
+            if isinstance(key, str)
+        }
+        super().__init__(*positional_images, **named_images)
+        self.inputs = _ImmutableDict(broadcasted_images)
+
+        # Use the first input's metadata and ensure its original axis order can represent the output shape.
+        self.image0 = _get_image0_with_broadcasted_axes(broadcasted_images, self.destination_shape)
+
+    def process(
+        self,
+        joint_axes: str,
+        output_dtype_hints: _T.Optional[_T.Dict[_T.Any, OutputDTypeHint]] = None,
+    ) -> _T.Iterator['ProcessorIteration']:
+        """
+        Iterate over destination slices while yielding sections of the original input shapes.
+
+        Broadcasted dimensions remain singleton in yielded sections. The destination slice determines
+        which output values are populated in each iteration.
+        """
+        for section in super().process(joint_axes, output_dtype_hints=output_dtype_hints):
+            # Restore singleton axes only for inputs configured for broadcasting.
+            input_sections = {}
+            for key, input_section in section._input_sections.items():
+                if key in self.broadcast:
+                    image = self._original_inputs[key]
+                    slices = tuple(
+                        slice(0, 1) if axis in self.broadcast[key] and image.shape[image.axes.index(axis)] == 1
+                        else slice(None)
+                        for axis in input_section.axes
+                    )
+                    input_section = _Image(
+                        data=input_section.data[slices],
+                        axes=input_section.axes,
+                        metadata=input_section.metadata,
+                        original_axes=input_section.original_axes,
+                    )
+                input_sections[key] = input_section
+
+            # Preserve the output slice and hints without modifying the base iteration.
+            yield ProcessorIteration(
+                self,
+                _ImmutableDict(input_sections),
+                section._output_slice,
+                section.joint_axes,
+                section._output_dtype_hints,
+            )
 
 
 class ProcessorIteration:
