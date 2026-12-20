@@ -34,8 +34,8 @@ if __name__ == '__main__':
         pass
 
     tool = giatools.cli.ToolBaseplate('ToolBaseplate Test', params_required=False)
+    tool.add_input_image('input2', required=False, broadcast=True)
     tool.add_input_image('input1')
-    tool.add_input_image('input2', required=False, broadcast_channels=True)
     tool.add_output_image('output')
     tool.parse_args()
 
@@ -186,7 +186,7 @@ class ToolBaseplate__cli(unittest.TestCase):
 class ToolBaseplate(unittest.TestCase):
 
     @minimum_python_version(3, 11)
-    def test__broadcast_channels(self):
+    def test__broadcast(self):
         data = np.arange(2 * 3 * 4 * 5).reshape(2, 3, 4, 5)
         mask = np.arange(2 * 1 * 4 * 5).reshape(2, 1, 4, 5) % 2
         image = giatools.image.Image(data, axes='TCYX', original_axes='TCYX')
@@ -194,9 +194,9 @@ class ToolBaseplate(unittest.TestCase):
         for joint_axes in ('YX', 'CYX', 'XYC'):
             with self.subTest(joint_axes=joint_axes):
                 tool = giatools.cli.ToolBaseplate(params_required=False)
+                tool.add_input_image('mask', broadcast=True)
                 tool.add_input_image('image')
-                tool.add_input_image('mask', broadcast_channels=True)
-                tool.args = types.SimpleNamespace(input_images={'image': image, 'mask': mask_image})
+                tool.args = types.SimpleNamespace(input_images={'mask': mask_image, 'image': image})
                 for section in tool.run(joint_axes, write_output_images=False):
                     section['output'] = section['image'].data * section['mask'].data
                 np.testing.assert_array_equal(tool.processor.outputs['output'].data, data * mask)
@@ -204,8 +204,23 @@ class ToolBaseplate(unittest.TestCase):
                 self.assertEqual(mask_image.shape, (2, 1, 4, 5))
                 self.assertFalse(tool.processor.inputs['mask'].data.flags.writeable)
                 self.assertIs(tool.processor.inputs['mask'].metadata, mask_image.metadata)
+                self.assertIs(tool.processor.image0, image)
+                self.assertEqual(tool.processor.outputs['output'].original_axes, 'TCYX')
+                self.assertEqual(tool.processor.outputs['output'].metadata, image.metadata)
 
-    def test__broadcast_channels_rejects_other_mismatches(self):
+    @minimum_python_version(3, 11)
+    def test__broadcast_multiple_singleton_axes(self):
+        image = giatools.image.Image(np.arange(2 * 3 * 4 * 5).reshape(2, 3, 4, 5), axes='TCYX')
+        mask = giatools.image.Image(np.arange(5).reshape(1, 1, 1, 5), axes='TCYX')
+        tool = giatools.cli.ToolBaseplate(params_required=False)
+        tool.add_input_image('mask', broadcast=True)
+        tool.add_input_image('image')
+        tool.args = types.SimpleNamespace(input_images={'mask': mask, 'image': image})
+        for section in tool.run('YX', write_output_images=False):
+            section['output'] = section['image'].data + section['mask'].data
+        np.testing.assert_array_equal(tool.processor.outputs['output'].data, image.data + mask.data)
+
+    def test__broadcast_rejects_incompatible_inputs(self):
         image = giatools.image.Image(np.zeros((2, 3, 4, 5)), axes='TCYX')
         for shape, axes, broadcast in (
             ((2, 1, 4, 5), 'TCYX', False),
@@ -216,13 +231,38 @@ class ToolBaseplate(unittest.TestCase):
             with self.subTest(shape=shape, axes=axes, broadcast=broadcast):
                 tool = giatools.cli.ToolBaseplate(params_required=False)
                 tool.add_input_image('image')
-                tool.add_input_image('mask', broadcast_channels=broadcast)
+                tool.add_input_image('mask', broadcast=broadcast)
                 tool.args = types.SimpleNamespace(input_images={
                     'image': image,
                     'mask': giatools.image.Image(np.zeros(shape), axes=axes),
                 })
-                with self.assertRaisesRegex(ValueError, 'same shape and axes'):
+                with self.assertRaises(ValueError):
                     tool.create_processor()
+
+    def test__broadcast_does_not_determine_output_shape(self):
+        tool = giatools.cli.ToolBaseplate(params_required=False)
+        tool.add_input_image('mask', broadcast=True)
+        tool.add_input_image('image', required=False)
+        tool.args = types.SimpleNamespace(input_images={'mask': giatools.image.Image(np.zeros((2, 3)), axes='YX')})
+        with self.assertRaisesRegex(ValueError, 'non-broadcast'):
+            tool.create_processor()
+
+        tool.args.input_images['image'] = giatools.image.Image(np.zeros((1, 3)), axes='YX')
+        with self.assertRaisesRegex(ValueError, 'cannot be broadcast'):
+            tool.create_processor()
+
+    def test__non_broadcast_inputs_must_match(self):
+        tool = giatools.cli.ToolBaseplate(params_required=False)
+        tool.add_input_image('mask', broadcast=True)
+        tool.add_input_image('image')
+        tool.add_input_image('other')
+        tool.args = types.SimpleNamespace(input_images={
+            'mask': giatools.image.Image(np.zeros((1, 3)), axes='YX'),
+            'image': giatools.image.Image(np.zeros((2, 3)), axes='YX'),
+            'other': giatools.image.Image(np.zeros((3, 3)), axes='YX'),
+        })
+        with self.assertRaisesRegex(ValueError, 'same shape and axes'):
+            tool.create_processor()
 
     @minimum_python_version(3, 11)
     @random_io_test(shape=(10, 10), dtype=bool, ext='tiff')

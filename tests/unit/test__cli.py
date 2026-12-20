@@ -100,9 +100,9 @@ class ToolBaseplate__add_input_image(MockedTestCase):
         self.assertEqual(self.tool.input_keys, ['input1'])
         self.tool.parser.add_argument.assert_called_with('--input1', type=str, required=False)
 
-    def test__broadcast_channels(self):
-        self.tool.add_input_image('mask', broadcast_channels=True)
-        self.assertEqual(self.tool._broadcast_channel_keys, {'mask'})
+    def test__broadcast(self):
+        self.tool.add_input_image('mask', broadcast=True)
+        self.assertEqual(self.tool._broadcast_keys, {'mask'})
         self.tool.parser.add_argument.assert_called_with('--mask', type=str, required=True)
 
     def test__repeated(self):
