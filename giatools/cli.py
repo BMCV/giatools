@@ -203,7 +203,9 @@ class ToolBaseplate:
     @property
     def output_shape(self) -> _T.Tuple[int, ...]:
         """
-        The shape of the non-broadcast input images, determined from the parsed input images.
+        The shape of the first provided input image registered with `broadcast=False`. All other provided
+        non-broadcast inputs must have the same shape and axes; inputs registered with `broadcast=True` do not
+        influence the shape. The command-line arguments are parsed if :py:attr:`args` is not already populated.
 
         Raises:
             ValueError: If no non-broadcast input is provided, or non-broadcast inputs have different shapes or axes.
@@ -214,7 +216,9 @@ class ToolBaseplate:
             raise ValueError('Output shape is undetermined: At least one non-broadcast input image must be provided.')
         shape = images[0].shape
         if any(image.shape != shape or image.axes != images[0].axes for image in images[1:]):
-            raise ValueError('Output shape is undetermined: All non-broadcast input images must have the same shape and axes.')
+            raise ValueError(
+                'Output shape is undetermined: All non-broadcast input images must have the same shape and axes.'
+            )
         return shape
 
     def create_processor(self) -> _image_processor.ImageProcessor:
