@@ -228,6 +228,22 @@ class BroadcastingImageProcessor(ImageProcessor):
     The `broadcast_axes` mapping associates input keys with the axes along which that input may be broadcast.
     Output data uses the resolved destination shape, while yielded input sections retain the non-broadcasted
     original shape of each input image.
+
+    Example:
+
+        >>> import numpy as np
+        >>> from giatools import Image, BroadcastingImageProcessor
+        >>> image = Image(np.zeros((3, 4, 5)), axes='CYX')
+        >>> mask = Image(np.ones((1, 4, 5)), axes='CYX')
+        >>> proc = BroadcastingImageProcessor(
+        ...     image=image,
+        ...     mask=mask,
+        ...     broadcast_axes={'mask': 'C'},
+        ... )
+        >>> for section in proc.process('YX'):
+        ...     section['result'] = section['image'].data * section['mask'].data
+        >>> proc.outputs['result'].shape
+        (3, 4, 5)
     """
 
     broadcast_axes: _ImmutableDict[_T.Union[str, int], str]
@@ -246,6 +262,7 @@ class BroadcastingImageProcessor(ImageProcessor):
         broadcast_axes: _T.Optional[_T.Dict[_T.Union[str, int], str]] = None,
         **kwargs: _Image,
     ):
+        # Collect inputs and configure the broadcast axis mapping.
         self.inputs = _ImmutableDict(
             {key: input for key, input in enumerate(args)} | kwargs
         )
@@ -259,6 +276,7 @@ class BroadcastingImageProcessor(ImageProcessor):
         if len(self.inputs) == 0:
             raise ValueError('At least one input image must be provided.')
 
+        # Resolve the destination shape independently for each axis.
         axes = next(iter(self.inputs.values())).axes
         if any(image.axes != axes for image in self.inputs.values()):
             raise ValueError('All input images must have the same axes.')
@@ -276,6 +294,7 @@ class BroadcastingImageProcessor(ImageProcessor):
             shape.append(sizes.pop())
         self.destination_shape = tuple(shape)
 
+        # Validate that broadcast axes exist and source sizes can be expanded.
         for key, image in self.inputs.items():
             axes_to_broadcast = self.broadcast_axes.get(key, '')
             if not set(axes_to_broadcast).issubset(image.axes):
@@ -286,6 +305,7 @@ class BroadcastingImageProcessor(ImageProcessor):
                 if source != target and (axis not in axes_to_broadcast or source != 1):
                     raise ValueError(f'Input image "{key}" cannot be broadcast along axis "{axis}".')
 
+        # Select a reference input and create the destination image used for output.
         reference_key = sorted(
             self.inputs,
             key=lambda key: len(self.broadcast_axes.get(key, '')),
@@ -311,6 +331,13 @@ class BroadcastingImageProcessor(ImageProcessor):
         joint_axes: str,
         output_dtype_hints: _T.Optional[_T.Dict[_T.Any, OutputDTypeHint]] = None,
     ) -> _T.Iterator['ProcessorIteration']:
+        """
+        Iterate over destination slices while yielding sections of the original input shapes.
+
+        Broadcasted dimensions remain singleton in yielded sections. The destination slice determines
+        which output values are populated in each iteration.
+        """
+        # Validate output data type hints before iterating.
         output_dtype_hints = _ImmutableDict(output_dtype_hints or dict())
         for key, dtype_hint in output_dtype_hints.items():
             if dtype_hint not in _T.get_args(OutputDTypeHint):
@@ -318,8 +345,11 @@ class BroadcastingImageProcessor(ImageProcessor):
                     f'Invalid dtype hint "{dtype_hint}" for output image with key "{key}".'
                 )
 
+        # Iterate using the destination image so every output slice is represented.
         for destination_slice, reference_section in self.image0.iterate_jointly(joint_axes):
             del reference_section  # The reference section is used only to validate the iteration.
+
+            # Extract one original-shaped section from every input image.
             input_sections = dict()
             for key, image in self.inputs.items():
                 source_slice = list(destination_slice)
@@ -339,6 +369,7 @@ class BroadcastingImageProcessor(ImageProcessor):
                     original_axes=section_axes,
                 ).reorder_axes_like(joint_axes)
 
+            # Yield one iteration with destination and original-sized input slices.
             yield ProcessorIteration(
                 self,
                 _ImmutableDict(input_sections),
