@@ -32,6 +32,38 @@ def _broadcast_inputs(
     return result
 
 
+def _prepare_input_images(
+    input_images: _T.Dict[str, _image.Image],
+    broadcast_axes: _T.Dict[str, str],
+    destination_shape: _T.Tuple[int, ...],
+) -> _T.Dict[str, _image.Image]:
+    ordered_keys = sorted(input_images, key=lambda key: len(broadcast_axes.get(key, '')))
+    for key in ordered_keys:
+        image = input_images[key]
+        axes = broadcast_axes.get(key, '')
+        if not set(axes).issubset(image.axes):
+            raise ValueError(f'Input image "{key}" has no axes required by broadcast_axes "{axes}".')
+        for axis, source, target in zip(image.axes, image.shape, destination_shape):
+            if source != target and (axis not in axes or source != 1):
+                raise ValueError(f'Input image "{key}" cannot be broadcast along axis "{axis}".')
+    result = dict(zip(
+        ordered_keys,
+        _broadcast_inputs(destination_shape, [input_images[key] for key in ordered_keys]),
+    ))
+    reference = result[ordered_keys[0]]
+    if reference.original_axes is not None:
+        missing_axes = ''.join(
+            axis for axis, size in zip(reference.axes, destination_shape)
+            if size != 1 and axis not in reference.original_axes
+        )
+        if missing_axes:
+            result[ordered_keys[0]] = _image.Image(
+                reference.data, axes=reference.axes, metadata=reference.metadata,
+                original_axes=reference.original_axes + missing_axes,
+            )
+    return result
+
+
 class ToolBaseplate:
     """
     Baseplate for command-line tools in Galaxy Image Analysis.
@@ -115,11 +147,13 @@ class ToolBaseplate:
                 )
 
         Raises:
-            ValueError: If the key is already used or `broadcast_axes` contains duplicate axes.
+            ValueError: If the key is already used or `broadcast_axes` contains invalid or duplicate axes.
         """
         self._require_unused_key(key)
         if not isinstance(broadcast_axes, str) or len(set(broadcast_axes)) != len(broadcast_axes):
             raise ValueError('broadcast_axes must be a string of unique axes.')
+        if not set(broadcast_axes).issubset(_image.default_normalized_axes):
+            raise ValueError(f'broadcast_axes must contain only axes in "{_image.default_normalized_axes}".')
         self.input_keys.append(key)
         self._broadcast_axes[key] = broadcast_axes
         self.parser.add_argument(f'--{key}', type=str, required=required)
@@ -249,31 +283,7 @@ class ToolBaseplate:
         """
         args = self.args or self.parse_args()
         assert self.args is not None  # sanity check
-        destination_shape = self.output_shape
-        ordered_keys = sorted(args.input_images, key=lambda key: len(self._broadcast_axes.get(key, '')))
-        for key in ordered_keys:
-            image = args.input_images[key]
-            broadcast_axes = self._broadcast_axes.get(key, '')
-            if not set(broadcast_axes).issubset(image.axes):
-                raise ValueError(f'Input image "{key}" has no axes required by broadcast_axes "{broadcast_axes}".')
-            for axis, source, target in zip(image.axes, image.shape, destination_shape):
-                if source != target and (axis not in broadcast_axes or source != 1):
-                    raise ValueError(f'Input image "{key}" cannot be broadcast along axis "{axis}".')
-        input_images = dict(zip(
-            ordered_keys,
-            _broadcast_inputs(destination_shape, [args.input_images[key] for key in ordered_keys]),
-        ))
-        reference = input_images[ordered_keys[0]]
-        if reference.original_axes is not None:
-            missing_axes = ''.join(
-                axis for axis, size in zip(reference.axes, destination_shape)
-                if size != 1 and axis not in reference.original_axes
-            )
-            if missing_axes:
-                input_images[ordered_keys[0]] = _image.Image(
-                    reference.data, axes=reference.axes, metadata=reference.metadata,
-                    original_axes=reference.original_axes + missing_axes,
-                )
+        input_images = _prepare_input_images(args.input_images, self._broadcast_axes, self.output_shape)
         self.processor = _image_processor.ImageProcessor(**input_images)
         return self.processor
 
