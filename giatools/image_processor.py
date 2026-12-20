@@ -353,7 +353,9 @@ class BroadcastingImageProcessor(ImageProcessor):
         ...     broadcast={'mask': 'C'},
         ... )
         >>> for section in proc.process('YX'):
-        ...     section['result'] = section['image'].data * section['mask'].data
+        ...     section['result'] = (
+        ...         section['image'].data * section['mask'].data
+        ...     )
         >>> proc.outputs['result'].shape
         (3, 4, 5)
     """
