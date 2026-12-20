@@ -68,7 +68,7 @@ class BroadcastingImageProcessor(ImageProcessorTestCase):
         processor = giatools.image_processor.BroadcastingImageProcessor(
             image=image,
             mask=mask,
-            broadcast_axes={'mask': 'C'},
+            broadcast={'mask': 'C'},
         )
         self.assertEqual(processor.destination_shape, (3, 4, 5))
         self.assertIs(processor.inputs['image'], image)
@@ -81,7 +81,7 @@ class BroadcastingImageProcessor(ImageProcessorTestCase):
             giatools.image_processor.BroadcastingImageProcessor(
                 image=image,
                 mask=mask,
-                broadcast_axes={'mask': 'C'},
+                broadcast={'mask': 'C'},
             )
 
 

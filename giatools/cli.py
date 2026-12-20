@@ -200,7 +200,7 @@ class ToolBaseplate:
         args = self.args or self.parse_args()
         assert self.args is not None  # sanity check
         self.processor = _image_processor.BroadcastingImageProcessor(
-            broadcast_axes=self._broadcast_axes,
+            broadcast=self._broadcast_axes,
             **args.input_images,
         )
         return self.processor

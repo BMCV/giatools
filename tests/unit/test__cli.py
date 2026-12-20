@@ -359,7 +359,7 @@ class ToolBaseplate__create_processor(MockedTestCase):
 
     def _verify(self, processor):
         self.cli_image_processor.BroadcastingImageProcessor.assert_called_with(
-            broadcast_axes=self.tool._broadcast_axes,
+            broadcast=self.tool._broadcast_axes,
             **self.args.input_images,
         )
         self.assertIs(processor, self.tool.processor)

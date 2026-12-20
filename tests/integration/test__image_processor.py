@@ -127,7 +127,7 @@ class ImageProcessor__process(ImageProcessorTestCase):
         processor = giatools.image_processor.BroadcastingImageProcessor(
             image=image,
             mask=mask,
-            broadcast_axes={'mask': 'C'},
+            broadcast={'mask': 'C'},
         )
         for joint_axes in ('YX', 'C'):
             with self.subTest(joint_axes=joint_axes):
@@ -145,7 +145,7 @@ class ImageProcessor__process(ImageProcessorTestCase):
         processor = giatools.image_processor.BroadcastingImageProcessor(
             image=image,
             mask=mask,
-            broadcast_axes={'mask': 'C'},
+            broadcast={'mask': 'C'},
         )
         for section in processor.process('YX'):
             section['result'] = section['image'].data * section['mask'].data
