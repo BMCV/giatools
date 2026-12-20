@@ -390,24 +390,32 @@ class BroadcastingImageProcessor(ImageProcessor):
         which output values are populated in each iteration.
         """
         for section in super().process(joint_axes, output_dtype_hints=output_dtype_hints):
-            input_sections = dict(section._input_sections)
-            for key, axes in self.broadcast.items():
-                image = self._original_inputs[key]
-                input_section = input_sections[key]
-                slices = [slice(None)] * input_section.data.ndim
-                for axis in axes:
-                    image_axis = image.axes.index(axis)
-                    if image.shape[image_axis] == 1 and axis in input_section.axes:
-                        section_axis = input_section.axes.index(axis)
-                        slices[section_axis] = slice(0, 1)
-                input_sections[key] = _Image(
-                    data=input_section.data[tuple(slices)],
-                    axes=input_section.axes,
-                    metadata=input_section.metadata,
-                    original_axes=input_section.original_axes,
-                )
-            section._input_sections = _ImmutableDict(input_sections)
-            yield section
+            # Restore singleton axes only for inputs configured for broadcasting.
+            input_sections = {}
+            for key, input_section in section._input_sections.items():
+                if key in self.broadcast:
+                    image = self._original_inputs[key]
+                    slices = tuple(
+                        slice(0, 1) if axis in self.broadcast[key] and image.shape[image.axes.index(axis)] == 1
+                        else slice(None)
+                        for axis in input_section.axes
+                    )
+                    input_section = _Image(
+                        data=input_section.data[slices],
+                        axes=input_section.axes,
+                        metadata=input_section.metadata,
+                        original_axes=input_section.original_axes,
+                    )
+                input_sections[key] = input_section
+
+            # Preserve the output slice and hints without modifying the base iteration.
+            yield ProcessorIteration(
+                self,
+                _ImmutableDict(input_sections),
+                section._output_slice,
+                section.joint_axes,
+                section._output_dtype_hints,
+            )
 
 
 class ProcessorIteration:

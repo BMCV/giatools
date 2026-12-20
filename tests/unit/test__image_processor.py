@@ -86,6 +86,40 @@ class BroadcastingImageProcessor(ImageProcessorTestCase):
             )
 
 
+class BroadcastingImageProcessor__process(unittest.TestCase):
+
+    def test__creates_new_iteration_without_changing_base_sections(self):
+        image = giatools.image_processor._Image(np.arange(24).reshape(3, 2, 4), axes='CYX')
+        mask = giatools.image_processor._Image(np.ones((1, 2, 4)), axes='CYX')
+        processor = giatools.image_processor.BroadcastingImageProcessor(
+            image, mask=mask, broadcast={'mask': 'C'},
+        )
+        base_image = processor.inputs[0]
+        base_mask = processor.inputs['mask']
+        output_slice = (slice(None), slice(None), slice(None))
+        hints = {'output': 'binary'}
+        base_iteration = giatools.image_processor.ProcessorIteration(
+            processor, {0: base_image, 'mask': base_mask}, output_slice, 'CYX', hints,
+        )
+
+        with unittest.mock.patch.object(
+            giatools.image_processor.ImageProcessor, 'process', return_value=iter([base_iteration]),
+        ) as base_process:
+            result = next(processor.process('CYX', output_dtype_hints=hints))
+
+        base_process.assert_called_once_with('CYX', output_dtype_hints=hints)
+        self.assertIsNot(result, base_iteration)
+        self.assertIs(base_iteration[0], base_image)
+        self.assertIs(base_iteration['mask'], base_mask)
+        self.assertIs(result[0], base_image)
+        self.assertEqual(result['mask'].shape, (1, 2, 4))
+        np.testing.assert_array_equal(result['mask'].data, mask.data)
+        self.assertIs(result._output_slice, output_slice)
+        self.assertIs(result._output_dtype_hints, hints)
+        result['output'] = (result[0].data != 0) & (result['mask'].data != 0)
+        np.testing.assert_array_equal(processor.outputs['output'].data, (image.data != 0).astype(np.uint8) * 255)
+
+
 class ImageProcessor__create_output_image(ImageProcessorTestCase):
 
     def setUp(self):
