@@ -13,10 +13,10 @@ from . import (
 
 def _broadcast_images(
     destination_shape: _T.Tuple[int, ...],
-    input_images: _T.List[_image.Image],
+    images: _T.List[_image.Image],
 ) -> _T.List[_image.Image]:
-    images = []
-    for image in input_images:
+    broadcast_images = []
+    for image in images:
         if image.shape != destination_shape:
             try:
                 data = _np.broadcast_to(image.data, destination_shape)
@@ -28,8 +28,8 @@ def _broadcast_images(
                 metadata=image.metadata,
                 original_axes=image.original_axes,
             )
-        images.append(image)
-    return images
+        broadcast_images.append(image)
+    return broadcast_images
 
 
 def _broadcast_input_images(
