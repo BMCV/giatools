@@ -182,7 +182,8 @@ class ToolBaseplate:
     def create_processor(self) -> _image_processor.ImageProcessor:
         """
         Create a :py:class:`giatools.image_processor.ImageProcessor` with the input images parsed from the command
-        line. The :py:class:`giatools.image_processor.ImageProcessor` is returned and also made available via the
+        Create a :py:class:`giatools.image_processor.BroadcastingImageProcessor` with the input images parsed from the command
+        line. The image processor is returned and also made available via the
         :py:attr:`processor` attribute.
 
         The command line arguments are obtained via the :py:meth:`parse_args` method unless the :py:attr:`args`
