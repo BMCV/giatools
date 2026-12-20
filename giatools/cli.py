@@ -11,7 +11,7 @@ from . import (
 )
 
 
-def _broadcast_inputs(
+def _broadcast_images(
     destination_shape: _T.Tuple[int, ...],
     input_images: _T.List[_image.Image],
 ) -> _T.List[_image.Image]:
@@ -32,12 +32,15 @@ def _broadcast_inputs(
     return result
 
 
-def _prepare_input_images(
+def _broadcast_input_images(
     input_images: _T.Dict[str, _image.Image],
     broadcast_axes: _T.Dict[str, str],
     destination_shape: _T.Tuple[int, ...],
 ) -> _T.Dict[str, _image.Image]:
+    # Prioritize inputs with fewer broadcast axes for output metadata.
     ordered_keys = sorted(input_images, key=lambda key: len(broadcast_axes.get(key, '')))
+
+    # Check that every requested axis exists and every size difference is broadcastable.
     for key in ordered_keys:
         image = input_images[key]
         axes = broadcast_axes.get(key, '')
@@ -46,22 +49,26 @@ def _prepare_input_images(
         for axis, source, target in zip(image.axes, image.shape, destination_shape):
             if source != target and (axis not in axes or source != 1):
                 raise ValueError(f'Input image "{key}" cannot be broadcast along axis "{axis}".')
-    result = dict(zip(
+
+    # Expand images to the resolved output shape.
+    images = dict(zip(
         ordered_keys,
-        _broadcast_inputs(destination_shape, [input_images[key] for key in ordered_keys]),
+        _broadcast_images(destination_shape, [input_images[key] for key in ordered_keys]),
     ))
-    reference = result[ordered_keys[0]]
+
+    # Preserve the selected reference image metadata and represent expanded output axes.
+    reference = images[ordered_keys[0]]
     if reference.original_axes is not None:
         missing_axes = ''.join(
             axis for axis, size in zip(reference.axes, destination_shape)
             if size != 1 and axis not in reference.original_axes
         )
         if missing_axes:
-            result[ordered_keys[0]] = _image.Image(
+            images[ordered_keys[0]] = _image.Image(
                 reference.data, axes=reference.axes, metadata=reference.metadata,
                 original_axes=reference.original_axes + missing_axes,
             )
-    return result
+    return images
 
 
 class ToolBaseplate:
@@ -283,7 +290,7 @@ class ToolBaseplate:
         """
         args = self.args or self.parse_args()
         assert self.args is not None  # sanity check
-        input_images = _prepare_input_images(args.input_images, self._broadcast_axes, self.output_shape)
+        input_images = _broadcast_input_images(args.input_images, self._broadcast_axes, self.output_shape)
         self.processor = _image_processor.ImageProcessor(**input_images)
         return self.processor
 
