@@ -385,7 +385,7 @@ class ToolBaseplate__create_processor(MockedTestCase):
     def test__input_key_broadcast(self, mock_parse_args):
         self.tool.input_keys = ['broadcast']
         self.args.input_images = dict(
-            broadcast=unittest.mock.Mock(shape=(2, 3), axes='YX', original_axes='YX'),
+            broadcast=unittest.mock.Mock(),
         )
         self.tool.args = self.args
         processor = self.tool.create_processor()

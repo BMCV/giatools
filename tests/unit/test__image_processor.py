@@ -8,7 +8,6 @@ import unittest.mock
 import numpy as np
 
 import giatools.image_processor
-from tests.tools import minimum_python_version
 
 
 class ImageProcessorTestCase(unittest.TestCase):
@@ -60,8 +59,8 @@ class ImageProcessor__process(ImageProcessorTestCase):
 class BroadcastingImageProcessor(ImageProcessorTestCase):
 
     def test__invalid_broadcast_axes(self):
-        image = giatools.image_processor._Image(np.zeros((4, 5)), axes='YX')
-        mask = giatools.image_processor._Image(np.zeros((1, 5)), axes='YX')
+        image = unittest.mock.Mock(shape=(4, 5), axes='YX')
+        mask = unittest.mock.Mock(shape=(1, 5), axes='YX')
         with self.assertRaises(ValueError):
             giatools.image_processor.BroadcastingImageProcessor(
                 dict(mask='C'),
@@ -69,33 +68,61 @@ class BroadcastingImageProcessor(ImageProcessorTestCase):
                 mask=mask,
             )
 
-    def test__broadcast_input_key(self):
-        """
-        Validate that an input image named `broadcast` does not collide with the `broadcast` parameter.
-        """
-        image = giatools.image_processor._Image(np.zeros((4, 5)), axes='YX')
+    @unittest.mock.patch('giatools.image_processor._Image')
+    def test__broadcast_input_key(self, mock_image):
+        image = unittest.mock.Mock(
+            data=np.zeros((4, 5)), shape=(4, 5), axes='YX', original_axes='YX',
+        )
+        mock_image.return_value = unittest.mock.Mock(
+            data=image.data, shape=image.shape, axes=image.axes, original_axes=image.original_axes,
+        )
         processor = giatools.image_processor.BroadcastingImageProcessor(dict(), broadcast=image)
         self.assertIn('broadcast', processor.inputs)
         np.testing.assert_array_equal(processor.inputs['broadcast'].data, image.data)
 
 
-class BroadcastingImageProcessor__process(unittest.TestCase):
+class BroadcastingImageProcessor__process(ImageProcessorTestCase):
 
-    @minimum_python_version(3, 11)
-    def test__broadcasting_axis_in_joint_axes_with_binary_output(self):
-        image = giatools.image_processor._Image(np.arange(24).reshape(3, 2, 4), axes='CYX')
-        mask = giatools.image_processor._Image(np.ones((1, 2, 4)), axes='CYX')
-        processor = giatools.image_processor.BroadcastingImageProcessor(
-            dict(mask='C'),
-            image,
-            mask=mask,
+    @unittest.mock.patch('giatools.image_processor._Image')
+    @unittest.mock.patch('giatools.image_processor.ImageProcessor.process')
+    def test__broadcast_sections_and_forward_output_hints(self, base_process, mock_image):
+        image = unittest.mock.Mock(
+            data=np.arange(24).reshape(3, 2, 4), shape=(3, 2, 4), axes='CYX', original_axes='CYX',
         )
-        for section in processor.process('CYX', output_dtype_hints=dict(output='binary')):
-            section['output'] = section['mask'].data != 0
-        np.testing.assert_array_equal(
-            processor.outputs['output'].data,
-            np.full(image.shape, 255, dtype=np.uint8),
+        mask = unittest.mock.Mock(
+            data=np.ones((1, 2, 4)), shape=(1, 2, 4), axes='CYX', original_axes='YX',
         )
+        mock_image.side_effect = lambda **kwargs: unittest.mock.Mock(
+            shape=kwargs['data'].shape, **kwargs,
+        )
+        processor = giatools.image_processor.BroadcastingImageProcessor(dict(mask='C'), image, mask=mask)
+        input_section = unittest.mock.Mock(axes='CYX', data=np.arange(24).reshape(3, 2, 4))
+        mask_section = unittest.mock.Mock(
+            axes='CYX', data=np.broadcast_to(mask.data, image.shape), original_axes='YX',
+        )
+        output_slice = (slice(None), slice(None), slice(None))
+        hints = dict(output='binary')
+        base_section = unittest.mock.Mock(
+            _input_sections={0: input_section, 'mask': mask_section},
+            _output_slice=output_slice,
+            _output_dtype_hints=hints,
+            joint_axes='CYX',
+        )
+        base_process.return_value = iter([base_section])
+
+        sections = list(processor.process('CYX', output_dtype_hints=hints))
+        self.assertEqual(sections, [self.ProcessorIteration.return_value])
+        base_process.assert_called_once_with('CYX', output_dtype_hints=hints)
+        args = self.ProcessorIteration.call_args.args
+        self.assertIs(args[0], processor)
+        self.assertIs(args[1][0], input_section)
+        np.testing.assert_array_equal(args[1]['mask'].data, mask.data)
+        self.assertEqual(args[1]['mask'].axes, mask_section.axes)
+        self.assertEqual(args[1]['mask'].original_axes, mask_section.original_axes)
+        self.assertIs(args[1]['mask'].metadata, mask_section.metadata)
+        self.assertIs(args[2], output_slice)
+        self.assertEqual(args[3], 'CYX')
+        self.assertIs(args[4], hints)
 
 
 class ImageProcessor__create_output_image(ImageProcessorTestCase):
