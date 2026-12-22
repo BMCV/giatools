@@ -350,9 +350,9 @@ class BroadcastingImageProcessor(ImageProcessor):
         >>> image = Image(np.zeros((3, 4, 5)), axes='CYX')
         >>> mask = Image(np.ones((1, 4, 5)), axes='CYX')
         >>> proc = BroadcastingImageProcessor(
+        ...     {'mask': 'C'},
         ...     image=image,
         ...     mask=mask,
-        ...     broadcast={'mask': 'C'},
         ... )
         >>> for section in proc.process('YX'):
         ...     section['result'] = (
@@ -374,8 +374,9 @@ class BroadcastingImageProcessor(ImageProcessor):
 
     def __init__(
         self,
+        broadcast: _T.Dict[_T.Union[str, int], str],
+        /,
         *args: _Image,
-        broadcast: _T.Optional[_T.Dict[_T.Union[str, int], str]] = None,
         **kwargs: _Image,
     ):
         # Collect the named and positional inputs.
@@ -384,7 +385,6 @@ class BroadcastingImageProcessor(ImageProcessor):
         )
 
         # Keep broadcast configuration only for inputs that were provided.
-        broadcast = broadcast or dict()
         self.broadcast = _ImmutableDict({
             key: axes for key, axes in broadcast.items()
             if key in original_inputs

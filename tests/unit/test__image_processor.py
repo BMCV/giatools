@@ -66,9 +66,9 @@ class BroadcastingImageProcessor(ImageProcessorTestCase):
             np.zeros((1, 4, 5)), axes='CYX', original_axes='YX',
         )
         processor = giatools.image_processor.BroadcastingImageProcessor(
+            {'mask': 'C'},
             image=image,
             mask=mask,
-            broadcast={'mask': 'C'},
         )
         self.assertEqual(processor.destination_shape, (3, 4, 5))
         self.assertIs(processor._original_inputs['image'], image)
@@ -80,10 +80,15 @@ class BroadcastingImageProcessor(ImageProcessorTestCase):
         mask = giatools.image_processor._Image(np.zeros((1, 5)), axes='YX')
         with self.assertRaises(ValueError):
             giatools.image_processor.BroadcastingImageProcessor(
+                {'mask': 'C'},
                 image=image,
                 mask=mask,
-                broadcast={'mask': 'C'},
             )
+
+    def test__broadcast_input_key(self):
+        image = giatools.image_processor._Image(np.zeros((4, 5)), axes='YX')
+        processor = giatools.image_processor.BroadcastingImageProcessor({}, broadcast=image)
+        self.assertIs(processor._original_inputs['broadcast'], image)
 
 
 class BroadcastingImageProcessor__process(unittest.TestCase):
@@ -92,7 +97,7 @@ class BroadcastingImageProcessor__process(unittest.TestCase):
         image = giatools.image_processor._Image(np.arange(24).reshape(3, 2, 4), axes='CYX')
         mask = giatools.image_processor._Image(np.ones((1, 2, 4)), axes='CYX')
         processor = giatools.image_processor.BroadcastingImageProcessor(
-            image, mask=mask, broadcast={'mask': 'C'},
+            {'mask': 'C'}, image, mask=mask,
         )
         base_image = processor.inputs[0]
         base_mask = processor.inputs['mask']

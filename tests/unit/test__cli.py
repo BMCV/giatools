@@ -359,7 +359,7 @@ class ToolBaseplate__create_processor(MockedTestCase):
 
     def _verify(self, processor):
         self.cli_image_processor.BroadcastingImageProcessor.assert_called_with(
-            broadcast=self.tool._broadcast_axes,
+            self.tool._broadcast_axes,
             **self.args.input_images,
         )
         self.assertIs(processor, self.tool.processor)
@@ -377,6 +377,16 @@ class ToolBaseplate__create_processor(MockedTestCase):
         self._verify(processor)
 
     def test__with_args_attr(self, mock_parse_args):
+        self.tool.args = self.args
+        processor = self.tool.create_processor()
+        mock_parse_args.assert_not_called()
+        self._verify(processor)
+
+    def test__input_key_broadcast(self, mock_parse_args):
+        self.tool.input_keys = ['broadcast']
+        self.args.input_images = {
+            'broadcast': unittest.mock.Mock(shape=(2, 3), axes='YX', original_axes='YX'),
+        }
         self.tool.args = self.args
         processor = self.tool.create_processor()
         mock_parse_args.assert_not_called()
