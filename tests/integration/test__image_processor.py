@@ -125,7 +125,7 @@ class ImageProcessor__process(ImageProcessorTestCase):
         image = giatools.image.Image(np.arange(3 * 4 * 5).reshape(3, 4, 5), axes='CYX')
         mask = giatools.image.Image(np.ones((1, 4, 5)), axes='CYX')
         processor = giatools.image_processor.BroadcastingImageProcessor(
-            {'mask': 'C'},
+            dict(mask='C'),
             image=image,
             mask=mask,
         )
@@ -178,7 +178,7 @@ class ImageProcessor__process(ImageProcessorTestCase):
         second = giatools.image.Image(np.zeros((2, 3)), axes='YX', original_axes='YX')
         first.metadata.unit = 'um'
         second.metadata.unit = 'nm'
-        processor = giatools.image_processor.BroadcastingImageProcessor({}, first=first, second=second)
+        processor = giatools.image_processor.BroadcastingImageProcessor(dict(), first=first, second=second)
         self.assertEqual(list(processor.inputs), ['first', 'second'])
         self.assertEqual(processor.image0.metadata.unit, 'um')
 

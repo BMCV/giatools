@@ -100,7 +100,7 @@ def _get_broadcast_destination_shape(
     if any(image.axes != axes for image in images.values()):
         raise ValueError('All input images must have the same axes.')
 
-    shape = []
+    shape = list()
     for index, axis in enumerate(axes):
         sizes = {
             image.shape[index]
@@ -122,7 +122,7 @@ def _broadcast_images(
     """
     Return images with data broadcast to `destination_shape`, preserving axes and metadata.
     """
-    broadcast_images = []
+    broadcast_images = list()
     for image in images:
         data = _np.broadcast_to(image.data, destination_shape)
         broadcast_images.append(_Image(
@@ -350,7 +350,7 @@ class BroadcastingImageProcessor(ImageProcessor):
         >>> image = Image(np.zeros((3, 4, 5)), axes='CYX')
         >>> mask = Image(np.ones((1, 4, 5)), axes='CYX')
         >>> proc = BroadcastingImageProcessor(
-        ...     {'mask': 'C'},
+        ...     dict(mask='C'),
         ...     image=image,
         ...     mask=mask,
         ... )
@@ -424,7 +424,7 @@ class BroadcastingImageProcessor(ImageProcessor):
         """
         for section in super().process(joint_axes, output_dtype_hints=output_dtype_hints):
             # Restore singleton axes only for inputs configured for broadcasting.
-            input_sections = {}
+            input_sections = dict()
             for key, input_section in section._input_sections.items():
                 if key in self.broadcast:
                     image = self._original_inputs[key]

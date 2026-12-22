@@ -210,7 +210,7 @@ class ToolBaseplate(unittest.TestCase):
             self.assertEqual(args.input_images['mask'].original_axes, 'YX')
             self.assertEqual(args.input_images['image'].original_axes, 'ZYX')
             self.assertIsInstance(args.input_images['mask'].data, da.Array)
-            tasks = []
+            tasks = list()
             with Callback(pretask=lambda key, dsk, state: tasks.append(key)):
                 processor = tool.create_processor()
             self.assertEqual(tasks, [])
@@ -253,7 +253,12 @@ class ToolBaseplate(unittest.TestCase):
                 tool = giatools.cli.ToolBaseplate(params_required=False)
                 tool.add_input_image('mask', broadcast_axes='C')
                 tool.add_input_image('image')
-                tool.args = types.SimpleNamespace(input_images={'mask': mask_image, 'image': image})
+                tool.args = types.SimpleNamespace(
+                    input_images=dict(
+                        mask=mask_image,
+                        image=image,
+                    )
+                )
                 for section in tool.run(joint_axes, write_output_images=False):
                     section['output'] = section['image'].data * section['mask'].data
                 np.testing.assert_array_equal(tool.processor.outputs['output'].data, data * mask)
@@ -273,7 +278,7 @@ class ToolBaseplate(unittest.TestCase):
         tool = giatools.cli.ToolBaseplate(params_required=False)
         tool.add_input_image('mask', broadcast_axes='TCY')
         tool.add_input_image('image')
-        tool.args = types.SimpleNamespace(input_images={'mask': mask, 'image': image})
+        tool.args = types.SimpleNamespace(input_images=dict(mask=mask, image=image))
         for section in tool.run('YX', write_output_images=False):
             section['output'] = section['image'].data + section['mask'].data
         np.testing.assert_array_equal(tool.processor.outputs['output'].data, image.data + mask.data)
@@ -288,8 +293,9 @@ class ToolBaseplate(unittest.TestCase):
             tool.add_input_image('first', broadcast_axes='C')
             tool.add_input_image('second', broadcast_axes='Y')
             tool.args = types.SimpleNamespace(
-                input_images={'first': first, 'second': second},
-                output_filepaths={'output': output_path}, verbose=False,
+                input_images=dict(first=first, second=second),
+                output_filepaths=dict(output=output_path),
+                verbose=False,
             )
             for section in tool.run('YX'):
                 section['output'] = section['first'].data + section['second'].data
@@ -302,10 +308,12 @@ class ToolBaseplate(unittest.TestCase):
         tool = giatools.cli.ToolBaseplate(params_required=False)
         tool.add_input_image('image')
         tool.add_input_image('mask', broadcast_axes='C')
-        tool.args = types.SimpleNamespace(input_images={
-            'image': giatools.image.Image(np.zeros((2, 3)), axes='YX'),
-            'mask': giatools.image.Image(np.zeros((2, 3)), axes='YX'),
-        })
+        tool.args = types.SimpleNamespace(
+            input_images=dict(
+                image=giatools.image.Image(np.zeros((2, 3)), axes='YX'),
+                mask=giatools.image.Image(np.zeros((2, 3)), axes='YX'),
+            )
+        )
         with self.assertRaisesRegex(ValueError, 'no axes required'):
             tool.create_processor()
 
@@ -322,10 +330,12 @@ class ToolBaseplate(unittest.TestCase):
                 tool = giatools.cli.ToolBaseplate(params_required=False)
                 tool.add_input_image('image')
                 tool.add_input_image('mask', broadcast_axes=broadcast)
-                tool.args = types.SimpleNamespace(input_images={
-                    'image': image,
-                    'mask': giatools.image.Image(np.zeros(shape), axes=axes),
-                })
+                tool.args = types.SimpleNamespace(
+                    input_images=dict(
+                        image=image,
+                        mask=giatools.image.Image(np.zeros(shape), axes=axes),
+                    )
+                )
                 with self.assertRaises(ValueError):
                     tool.create_processor()
 
