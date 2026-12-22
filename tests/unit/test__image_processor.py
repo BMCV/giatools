@@ -94,6 +94,24 @@ class BroadcastingImageProcessor(ImageProcessorTestCase):
         self.assertIs(processor._original_inputs['broadcast'], image)
 
 
+class BroadcastingImageProcessor__process(unittest.TestCase):
+
+    def test__broadcasting_axis_in_joint_axes_with_binary_output(self):
+        image = giatools.image_processor._Image(np.arange(24).reshape(3, 2, 4), axes='CYX')
+        mask = giatools.image_processor._Image(np.ones((1, 2, 4)), axes='CYX')
+        processor = giatools.image_processor.BroadcastingImageProcessor(
+            dict(mask='C'),
+            image,
+            mask=mask,
+        )
+        for section in processor.process('CYX', output_dtype_hints=dict(output='binary')):
+            section['output'] = section['mask'].data != 0
+        np.testing.assert_array_equal(
+            processor.outputs['output'].data,
+            np.full(image.shape, 255, dtype=np.uint8),
+        )
+
+
 class ImageProcessor__create_output_image(ImageProcessorTestCase):
 
     def setUp(self):
