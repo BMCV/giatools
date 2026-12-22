@@ -8,6 +8,7 @@ import unittest.mock
 import numpy as np
 
 import giatools.image_processor
+from tests.tools import minimum_python_version
 
 
 class ImageProcessorTestCase(unittest.TestCase):
@@ -80,6 +81,7 @@ class BroadcastingImageProcessor(ImageProcessorTestCase):
 
 class BroadcastingImageProcessor__process(unittest.TestCase):
 
+    @minimum_python_version(3, 11)
     def test__broadcasting_axis_in_joint_axes_with_binary_output(self):
         image = giatools.image_processor._Image(np.arange(24).reshape(3, 2, 4), axes='CYX')
         mask = giatools.image_processor._Image(np.ones((1, 2, 4)), axes='CYX')
