@@ -304,29 +304,16 @@ class ToolBaseplate(unittest.TestCase):
             np.testing.assert_array_equal(output.data, np.moveaxis(first.data + second.data, 0, -1))
             self.assertEqual(first.original_axes, 'YX')
 
-    def test__broadcast_axis_must_exist(self):
-        tool = giatools.cli.ToolBaseplate(params_required=False)
-        tool.add_input_image('image')
-        tool.add_input_image('mask', broadcast_axes='C')
-        tool.args = types.SimpleNamespace(
-            input_images=dict(
-                image=giatools.image.Image(np.zeros((2, 3)), axes='YX'),
-                mask=giatools.image.Image(np.zeros((2, 3)), axes='YX'),
-            )
-        )
-        with self.assertRaisesRegex(ValueError, 'no axes required'):
-            tool.create_processor()
-
     def test__broadcast_rejects_incompatible_inputs(self):
         image = giatools.image.Image(np.zeros((2, 3, 4, 5)), axes='TCYX')
-        for shape, axes, broadcast in (
-            ((2, 1, 4, 5), 'TCYX', ''),
-            ((2, 1, 4, 6), 'TCYX', 'C'),
-            ((2, 2, 4, 5), 'TCYX', 'C'),
-            ((2, 1, 4, 5), 'TZYX', 'C'),
-            ((1, 1, 4, 5), 'TCYX', 'C'),
+        for shape, axes, broadcast, error in (
+            ((2, 1, 4, 5), 'TCYX', '', 'non-broadcast axis "C"'),
+            ((2, 1, 4, 6), 'TCYX', 'C', 'non-broadcast axis "X"'),
+            ((2, 2, 4, 5), 'TCYX', 'C', 'cannot be broadcast along axis "C"'),
+            ((2, 1, 4, 5), 'TZYX', 'C', 'same axes'),
+            ((1, 1, 4, 5), 'TCYX', 'C', 'non-broadcast axis "T"'),
         ):
-            with self.subTest(shape=shape, axes=axes, broadcast=broadcast):
+            with self.subTest(shape=shape, axes=axes, broadcast=broadcast, error=error):
                 tool = giatools.cli.ToolBaseplate(params_required=False)
                 tool.add_input_image('image')
                 tool.add_input_image('mask', broadcast_axes=broadcast)
@@ -336,8 +323,18 @@ class ToolBaseplate(unittest.TestCase):
                         mask=giatools.image.Image(np.zeros(shape), axes=axes),
                     )
                 )
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, error):
                     tool.create_processor()
+
+        tool = giatools.cli.ToolBaseplate(params_required=False)
+        tool.add_input_image('image')
+        tool.add_input_image('mask', broadcast_axes='C')
+        tool.args = types.SimpleNamespace(input_images={
+            'image': giatools.image.Image(np.zeros((2, 3)), axes='YX'),
+            'mask': giatools.image.Image(np.zeros((2, 3)), axes='YX'),
+        })
+        with self.assertRaisesRegex(ValueError, 'no axes required'):
+            tool.create_processor()
 
     def test__broadcast_does_not_determine_output_shape(self):
         tool = giatools.cli.ToolBaseplate(params_required=False)
@@ -350,7 +347,6 @@ class ToolBaseplate(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'cannot be broadcast'):
             tool.create_processor()
 
-    def test__all_inputs_broadcast_same_axis(self):
         tool = giatools.cli.ToolBaseplate(params_required=False)
         tool.add_input_image('first', broadcast_axes='C')
         tool.add_input_image('second', broadcast_axes='C')
