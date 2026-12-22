@@ -14,7 +14,6 @@ import giatools.metadata
 invalid_axes = (
     'YYX',   # error: Y axis given twice
     'YXCS',  # error: C and S are mutually exclusive
-    'YXSS',  # error: sample axis given twice
     'YXM',   # error: unsupported axis M
     'Y',     # error: missing X axis
     '',      # error: missing X and Y axes

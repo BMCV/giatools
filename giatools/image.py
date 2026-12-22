@@ -22,19 +22,6 @@ The default axes used for normalization in :meth:`Image.read`.
 """
 
 
-def validate_axes_str(axes: str):
-    """
-    Validate an axes string, allowing any subset of the default normalized axes, including the empty string.
-
-    Raises:
-        ValueError: If `axes` is not a string or contains duplicate or unsupported axes.
-    """
-    if not isinstance(axes, str) or len(set(axes)) != len(axes):
-        raise ValueError('Axes must be a string of unique axes.')
-    if not set(axes).issubset(default_normalized_axes):
-        raise ValueError(f'Axes must contain only axes in "{default_normalized_axes}".')
-
-
 class Image:
     """
     Represents an image (image pixel/voxel data and the corresponding axes metadata).
@@ -366,15 +353,11 @@ class Image:
         if axes is None:
             axes = self.axes
         else:
-            try:
-                validate_axes_str(axes)
-                if len(axes) < 2 or not (frozenset(axes) <= frozenset('XYZ')):
-                    raise ValueError()
-            except ValueError:
+            if (len(axes) < 2 or not (frozenset(axes) <= frozenset('XYZ')) or len(frozenset(axes)) != len(axes)):
                 raise ValueError(
                     f'Invalid axes "{axes}", must contain at least two axes out of "X", "Y", and "Z", '
                     'and the axes must be unique',
-                ) from None
+                )
 
         # Determine the pixel/voxel size
         voxel_size = list()
