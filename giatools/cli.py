@@ -95,10 +95,7 @@ class ToolBaseplate:
             ValueError: If the key is already used or `broadcast_axes` contains invalid or duplicate axes.
         """
         self._require_unused_key(key)
-        if not isinstance(broadcast_axes, str) or len(set(broadcast_axes)) != len(broadcast_axes):
-            raise ValueError('broadcast_axes must be a string of unique axes.')
-        if not set(broadcast_axes).issubset(_image.default_normalized_axes):
-            raise ValueError(f'broadcast_axes must contain only axes in "{_image.default_normalized_axes}".')
+        _image.validate_axes_str(broadcast_axes)
         self.input_keys.append(key)
         self._broadcast_axes[key] = broadcast_axes
         self.parser.add_argument(f'--{key}', type=str, required=required)

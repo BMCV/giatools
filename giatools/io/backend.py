@@ -3,6 +3,7 @@ import os as _os
 import attrs as _attrs
 
 from .. import (
+    image as _image,
     metadata as _metadata,
     typing as _T,
 )
@@ -149,18 +150,16 @@ class Backend:
                 # Verify that the image format is supported
                 if 'Y' not in axes or 'X' not in axes:
                     raise CorruptFileError(filepath, f'Image is missing required X or Y axes (found {axes}).')
-                if (
-                    not (frozenset('YX') <= frozenset(axes) <= frozenset('QTZYXCS'))
-                    or len(axes) != len(frozenset(axes))
-                ):
-                    raise CorruptFileError(filepath, f'Image has unsupported axes: {axes}')
-
                 # Treat sample axis "S" as channel axis "C" and fail if both are present
                 if 'C' in axes and 'S' in axes:
                     raise CorruptFileError(
                         filepath,
                         f'Image has both channel and sample axes which is not supported: {axes}',
                     )
+                try:
+                    _image.validate_axes_str(axes.replace('S', 'C'))
+                except ValueError:
+                    raise CorruptFileError(filepath, f'Image has unsupported axes: {axes}') from None
                 axes = axes.replace('S', 'C')
 
                 # Get the reference to the image data
@@ -192,17 +191,15 @@ class Backend:
         # Validate metadata
         if 'Y' not in axes or 'X' not in axes:
             raise ValueError(f'Image is missing required X or Y axes (found {axes}).')
-        if (
-            not (frozenset('YX') <= frozenset(axes) <= frozenset('QTZYXCS'))
-            or len(axes) != len(frozenset(axes))
-        ):
-            raise ValueError(f'Image has unsupported axes: {axes}')
-
         # Treat sample axis "S" as channel axis "C" and fail if both are present
         if 'C' in axes and 'S' in axes:
             raise ValueError(
                 f'Image has both channel and sample axes which is not supported: {axes}',
             )
+        try:
+            _image.validate_axes_str(axes.replace('S', 'C'))
+        except ValueError:
+            raise ValueError(f'Image has unsupported axes: {axes}') from None
         axes = axes.replace('S', 'C')
 
         # Delegate the writing to the writer class

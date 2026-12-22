@@ -27,6 +27,7 @@ class MockedTestCase(unittest.TestCase):
             'giatools.cli._image',
         ).start()
         self.cli_image.default_normalized_axes = 'QTZYXC'
+        self.cli_image.validate_axes_str.side_effect = giatools.image.validate_axes_str
         self.cli_image.Image.read.side_effect = lambda filepath: unittest.mock.Mock(loaded_from=filepath)
         self.cli_image_processor = unittest.mock.patch(
             'giatools.cli._image_processor',
@@ -104,6 +105,7 @@ class ToolBaseplate__add_input_image(MockedTestCase):
     def test__broadcast_axes(self):
         self.tool.add_input_image('mask', broadcast_axes='QTZYXC')
         self.assertEqual(self.tool._broadcast_axes, {'mask': 'QTZYXC'})
+        self.cli_image.validate_axes_str.assert_called_once_with('QTZYXC')
         self.tool.parser.add_argument.assert_called_with('--mask', type=str, required=True)
 
     def test__invalid_broadcast_axes(self):

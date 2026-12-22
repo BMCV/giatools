@@ -19,6 +19,19 @@ class default_normalized_axes(unittest.TestCase):
         self.assertEqual(giatools.image.default_normalized_axes, 'QTZYXC')
 
 
+class validate_axes_str(unittest.TestCase):
+
+    def test__valid(self):
+        for axes in ('', 'C', 'YX', 'CXZYTQ'):
+            with self.subTest(axes=axes):
+                giatools.image.validate_axes_str(axes)
+
+    def test__invalid(self):
+        for axes in (None, True, ['Y', 'X'], 'YY', 'S', 'c', 'YXW'):
+            with self.subTest(axes=axes), self.assertRaises(ValueError):
+                giatools.image.validate_axes_str(axes)
+
+
 class ImageTestCase(unittest.TestCase):
 
     def setUp(self):
