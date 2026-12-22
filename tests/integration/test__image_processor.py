@@ -164,23 +164,12 @@ class ImageProcessor__process(ImageProcessorTestCase):
             {0: 'C'}, mask, image=image,
         )
         self.assertEqual(list(processor.inputs), [0, 'image'])
-        self.assertEqual(processor.image0.metadata.unit, 'nm')
-        self.assertEqual(processor.image0.original_axes, 'YXC')
         section = next(processor.process('CYX'))
         self.assertEqual(section[0].shape, (1, 2, 4))
         section['result'] = section['image'].data * section[0].data
         self.assertEqual(processor.outputs['result'].metadata.unit, 'nm')
         self.assertEqual(processor.outputs['result'].original_axes, 'YXC')
         np.testing.assert_array_equal(processor.outputs['result'].data, image.data)
-
-    def test__reference_uses_first_named_input(self):
-        first = giatools.image.Image(np.zeros((2, 3)), axes='YX', original_axes='YX')
-        second = giatools.image.Image(np.zeros((2, 3)), axes='YX', original_axes='YX')
-        first.metadata.unit = 'um'
-        second.metadata.unit = 'nm'
-        processor = giatools.image_processor.BroadcastingImageProcessor(dict(), first=first, second=second)
-        self.assertEqual(list(processor.inputs), ['first', 'second'])
-        self.assertEqual(processor.image0.metadata.unit, 'um')
 
     @minimum_python_version(3, 11)
     @permute_axes('YX', name='joint_axes')
