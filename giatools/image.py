@@ -92,6 +92,12 @@ class Image:
         self.original_axes = original_axes
         self.metadata = _metadata.Metadata() if metadata is None else metadata
 
+    def __repr__(self) -> str:
+        return (
+            f'<{self.__class__.__module__}.{self.__class__.__qualname__}'
+            f'({self.axes}, {self.shape}) at {hex(id(self))}>'
+        )
+
     @property
     def original_shape(self) -> _T.Optional[_T.Tuple[int, ...]]:
         """
