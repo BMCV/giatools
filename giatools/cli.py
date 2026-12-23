@@ -96,7 +96,7 @@ class ToolBaseplate:
                 --params data/joint_axes_yx.json
                 --image data/input5_uint8_cyx.tiff
                 --mask data/input14_uint8_yx.tiff
-                --output /tmp/output.png
+                --output /tmp/output.tiff
 
             In the above example, a two-channel image is processed using a single-channel mask, processing each channel
             iteratively one-by-one (processing axes YX jointly). This behavior is induced by the parameters file
@@ -115,7 +115,7 @@ class ToolBaseplate:
                 --params data/joint_axes_yxc.json
                 --image data/input5_uint8_cyx.tiff
                 --mask data/input14_uint8_yx.tiff
-                --output /tmp/output.png
+                --output /tmp/output.tiff
 
         Raises:
             ValueError: If the key is already used or `broadcast_axes` contains invalid or duplicate axes.
