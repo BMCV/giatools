@@ -81,19 +81,18 @@ class ToolBaseplate:
         is required, and their sizes must agree. Input files are normalized when read, so their original axes may
         differ (e.g., YX and YXC). Broadcasting does not modify the image in `args.input_images`.
 
-        Example::
+        Example:
 
-            import giatools
+            >>> tool = giatools.ToolBaseplate(params_required=False)
+            >>> tool.add_input_image('mask', broadcast_axes='C')
+            >>> tool.add_input_image('image')
+            >>> tool.add_output_image('output')
+            >>> for section in tool.run('YX'):
+            >>>     section['output'] = section['image'].data * (
+            >>>         section['mask'].data != 0
+            >>>     )
 
-            tool = giatools.ToolBaseplate(params_required=False)
-            tool.add_input_image('mask', broadcast_axes='C')
-            tool.add_input_image('image')
-            tool.add_output_image('output')
-            for section in tool.run('YX'):
-                section['output'] = section['image'].data * (section['mask'].data != 0)
-
-        This tool takes an image with an arbitrary number of channels and a single-channel mask, and sets pixel
-        values to 0 where the mask is 0. The mask is broadcast along the channel axis.
+        The code implements a tool that takes an input image with an arbitrary number of channels and a single-channel mask, and sets all pixel values to 0 where the mask is 0 too. The single-channel mask is broadcasted along the channel axis.
 
         Raises:
             ValueError: If the key is already used or `broadcast_axes` contains invalid or duplicate axes.
