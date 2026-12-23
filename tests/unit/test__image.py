@@ -53,6 +53,15 @@ class ImageTestCase(unittest.TestCase):
         )
 
 
+class Image__repr(ImageTestCase):
+
+    def test(self):
+        self.assertEqual(
+            repr(self.img1),
+            f'<giatools.image.Image({self.img1_axes}, {self.img1_shape}) at {hex(id(self.img1))}>',
+        )
+
+
 class Image__shape(ImageTestCase):
 
     def test(self):
