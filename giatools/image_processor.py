@@ -197,8 +197,8 @@ def _get_image0_with_broadcasted_axes(
 
 class ImageProcessor:
     """
-    Processes one or more images with compatible shapes and axes, and yields one or more output images. The base
-    implementation only handles input and output images with the same shape and axes.
+    Processes one or more images with identical axes (in the same order) and shapes, and yields output images with
+    that shape and axes.
 
     Raises:
         ValueError: If no input images are provided, or if the input images do not have the same shape and axes.
@@ -336,8 +336,9 @@ class ImageProcessor:
 
 class BroadcastingImageProcessor(ImageProcessor):
     """
-    Processes one or more images with compatible shapes and axes, broadcasting singleton dimensions along selected
-    axes, and yields one or more output images of the resulting shape.
+    Processes one or more images with identical axes (in the same order) and shapes compatible with the configured
+    broadcast axes. Only singleton dimensions on configured axes may be broadcast; output images have the resolved
+    destination shape.
 
     The `broadcast` mapping associates input keys with the axes along which that input may be broadcast.
     Output data uses the resolved destination shape, while yielded input sections retain the non-broadcasted
