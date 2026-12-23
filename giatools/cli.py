@@ -86,6 +86,10 @@ class ToolBaseplate:
 
         Example:
 
+            The code in this example implements a tool that takes an input image with an arbitrary number of channels
+            and a single-channel mask, and sets all pixel values to 0 where the mask is 0 too. The single-channel mask
+            is broadcasted along the channel axis.
+
             .. literalinclude :: examples/cli_broadcast_axes.py
 
             .. command-output:: python -m examples.cli_broadcast_axes
@@ -94,17 +98,14 @@ class ToolBaseplate:
                 --mask data/input14_uint8_yx.tiff
                 --output /tmp/output.png
 
-            The code implements a tool that takes an input image with an arbitrary number of channels and a
-            single-channel mask, and sets all pixel values to 0 where the mask is 0 too. The single-channel mask is
-            broadcasted along the channel axis.
-
             In the above example, a two-channel image is processed using a single-channel mask, processing each channel
             iteratively one-by-one (processing axes YX jointly). This behavior is induced by the parameters file
             data/joint_axes_yx.json that is passed in the above command line:
 
             .. literalinclude :: data/joint_axes_yx.json
 
-            We can also process the axes YXC jointly by changing the JSON-encoded parameters:
+            We can also process the axes YXC jointly by changing the JSON-encoded parameters, that are stored as
+            data/joint_axes_yxc.json:
 
             .. literalinclude :: data/joint_axes_yxc.json
 
