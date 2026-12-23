@@ -82,10 +82,14 @@ class ToolBaseplate:
         differ (e.g., YX and YXC). Broadcasting does not modify the image in `args.input_images`.
 
         Example:
-        
+
             .. literalinclude :: examples/cli_broadcast_axes.py
 
-            .. command-output:: python -m examples.cli_broadcast_axes --verbose --image data/input5_uint8_cyx.tiff --mask data/input14_uint8_yx.tiff --output /tmp/output.png
+            .. command-output:: python -m examples.cli_broadcast_axes
+                --verbose
+                --image data/input5_uint8_cyx.tiff
+                --mask data/input14_uint8_yx.tiff
+                --output /tmp/output.png
 
         The code implements a tool that takes an input image with an arbitrary number of channels and a single-channel
         mask, and sets all pixel values to 0 where the mask is 0 too. The single-channel mask is broadcasted along the
