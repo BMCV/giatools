@@ -58,7 +58,7 @@ class ImageProcessor__process(ImageProcessorTestCase):
 
 class BroadcastingImageProcessor(ImageProcessorTestCase):
 
-    def test__invalid_broadcast_axes(self):
+    def test__broadcast_axis_absent_from_input(self):
         """
         Broadcast axes absent from the input are rejected.
         """
@@ -74,7 +74,7 @@ class BroadcastingImageProcessor(ImageProcessorTestCase):
     @unittest.mock.patch('giatools.image_processor._Image')
     def test__broadcast_input_key(self, mock_image):
         """
-        An input named broadcast is accepted and retained by the processor.
+        Validate that an input image named broadcast does not collide with the broadcast parameter.
         """
         image = unittest.mock.Mock(
             data=np.zeros((4, 5)), shape=(4, 5), axes='YX', original_axes='YX',

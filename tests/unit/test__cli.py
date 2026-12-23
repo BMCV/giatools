@@ -105,6 +105,7 @@ class ToolBaseplate__add_input_image(MockedTestCase):
         """
         Registering an input records its broadcast axes.
         """
+        # Register a mask with broadcast axes spanning the normalized axis set.
         self.tool.add_input_image('mask', broadcast_axes='QTZYXC')
         self.assertEqual(self.tool._broadcast_axes, dict(mask='QTZYXC'))
         self.tool.parser.add_argument.assert_called_with('--mask', type=str, required=True)
@@ -113,6 +114,7 @@ class ToolBaseplate__add_input_image(MockedTestCase):
         """
         Invalid broadcast axes are rejected before input registration.
         """
+        # Verify duplicate, non-string, unsupported, and malformed axis strings.
         self.tool.parser.reset_mock()
         for value in ('CC', True, 'A', 'c', 'CS'):
             with self.subTest(value=value), self.assertRaises(ValueError):

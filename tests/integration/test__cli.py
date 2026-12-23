@@ -112,15 +112,20 @@ class ToolBaseplate__cli(unittest.TestCase):
         A single-channel mask is broadcast across the input image channels.
         """
         with tempfile.TemporaryDirectory() as temp_path:
+            # Create the single-channel mask input.
             mask_filepath = str(pathlib.Path(temp_path) / 'mask.png')
             output_filepath = str(pathlib.Path(temp_path) / 'output.png')
             mask = np.arange(100, dtype=np.uint8).reshape(10, 10)
             giatools.image.Image(mask, axes='YX').write(mask_filepath)
+
+            # Run the CLI with a multichannel image and the broadcast mask.
             self._run_cli(
                 '--input1', 'tests/data/input4_uint8.png',
                 '--input2', mask_filepath,
                 '--output', output_filepath,
             )
+
+            # Verify that the threshold operation was applied to every channel.
             input_image = giatools.image.Image.read('tests/data/input4_uint8.png', normalize_axes=None)
             output_image = giatools.image.Image.read(output_filepath, normalize_axes=None)
             expected = (input_image.data > mask[..., None]).astype(np.uint8) * 255
@@ -197,6 +202,7 @@ class ToolBaseplate(unittest.TestCase):
         import dask.array as da
         from dask.callbacks import Callback
 
+        # Prepare Zarr-backed image and mask data.
         data = np.arange(3 * 4 * 5, dtype=np.uint8).reshape(3, 4, 5)
         mask = (np.arange(4 * 5).reshape(4, 5) % 2).astype(np.uint8)
         with tempfile.TemporaryDirectory() as temp_path:
@@ -206,6 +212,7 @@ class ToolBaseplate(unittest.TestCase):
             giatools.image.Image(data, axes='ZYX').write(image_path)
             giatools.image.Image(mask, axes='YX').write(mask_path)
 
+            # Parse both inputs and broadcast the mask over Z.
             tool = giatools.cli.ToolBaseplate(params_required=False)
             tool.add_input_image('mask', broadcast_axes='Z')
             tool.add_input_image('image')
@@ -213,6 +220,8 @@ class ToolBaseplate(unittest.TestCase):
             argv = ['tool', '--mask', mask_path, '--image', image_path, '--output', output_path]
             with unittest.mock.patch('sys.argv', argv):
                 args = tool.parse_args()
+
+            # Verify lazy inputs and the absence of tasks during processor creation.
             self.assertEqual(args.input_images['mask'].original_axes, 'YX')
             self.assertEqual(args.input_images['image'].original_axes, 'ZYX')
             self.assertIsInstance(args.input_images['mask'].data, da.Array)
@@ -221,6 +230,8 @@ class ToolBaseplate(unittest.TestCase):
                 processor = tool.create_processor()
             self.assertEqual(tasks, [])
             self.assertIsInstance(processor.inputs['mask'].data, da.Array)
+
+            # Process lazily and verify the written result.
             for section in processor.process('YX'):
                 section['output'] = section['image'].data * section['mask'].data
             tool.write_output_images()
@@ -229,39 +240,51 @@ class ToolBaseplate(unittest.TestCase):
             np.testing.assert_array_equal(output.data.compute(), np.moveaxis(data * mask, 0, -1))
 
     @minimum_python_version(3, 11)
-    def test__normalized_file_axes_can_differ_without_broadcast(self):
+    def test__normalized_file_axes_match_for_processing(self):
         """
-        Inputs with different original axes normalize to a shared processor shape.
+        Inputs with different original axes normalize to a common processor shape.
         """
         with tempfile.TemporaryDirectory() as temp_path:
+            # Create inputs with different original axes.
             image_path = str(pathlib.Path(temp_path) / 'image.zarr')
             mask_path = str(pathlib.Path(temp_path) / 'mask.zarr')
             giatools.image.Image(np.zeros((1, 4, 5), dtype=np.uint8), axes='CYX').write(image_path)
             giatools.image.Image(np.zeros((4, 5), dtype=np.uint8), axes='YX').write(mask_path)
+
+            # Parse the input files without broadcasting.
             tool = giatools.cli.ToolBaseplate(params_required=False)
             tool.add_input_image('image')
             tool.add_input_image('mask')
             with unittest.mock.patch('sys.argv', ['tool', '--image', image_path, '--mask', mask_path]):
                 args = tool.parse_args()
+
+            # Verify that normalization retains the original axes and provides a common shape.
             self.assertEqual(args.input_images['image'].original_axes, 'CYX')
             self.assertEqual(args.input_images['mask'].original_axes, 'YX')
             self.assertEqual(args.input_images['image'].axes, args.input_images['mask'].axes)
             self.assertEqual(args.input_images['image'].shape, args.input_images['mask'].shape)
-            tool.create_processor()
+
+            # Verify that processor creation succeeds with normalized inputs.
+            processor = tool.create_processor()
+            self.assertEqual(processor.inputs['image'].shape, args.input_images['image'].shape)
+            self.assertEqual(processor.inputs['mask'].shape, args.input_images['mask'].shape)
 
     @minimum_python_version(3, 11)
-    def test__broadcast(self):
+    def test__broadcast_preserves_section_metadata(self):
         """
-        Broadcasting an input preserves its metadata and original axes.
+        Broadcasting an input image preserves metadata and original axes in processing sections.
         """
+        # Prepare an image and a channel-broadcasted mask with distinct metadata.
         data = np.arange(2 * 3 * 4 * 5).reshape(2, 3, 4, 5)
         mask = np.arange(2 * 1 * 4 * 5).reshape(2, 1, 4, 5) % 2
         image = giatools.image.Image(data, axes='TCYX', original_axes='TCYX')
         mask_image = giatools.image.Image(mask, axes='TCYX', original_axes='TYX')
         image.metadata.unit = 'um'
         mask_image.metadata.unit = 'nm'
+
         for joint_axes in ('YX', 'CYX', 'XYC'):
             with self.subTest(joint_axes=joint_axes):
+                # Configure the processor for the broadcasted mask.
                 tool = giatools.cli.ToolBaseplate(params_required=False)
                 tool.add_input_image('mask', broadcast_axes='C')
                 tool.add_input_image('image')
@@ -271,13 +294,25 @@ class ToolBaseplate(unittest.TestCase):
                         image=image,
                     )
                 )
+
+                # Verify metadata and broadcast dimensions for every processing section.
                 for section in tool.run(joint_axes, write_output_images=False):
+                    self.assertEqual(section['mask'].axes, joint_axes)
+                    self.assertEqual(
+                        section['mask'].original_axes,
+                        'YX' if 'C' not in joint_axes else 'CYX',
+                    )
+                    self.assertIs(section['mask'].metadata, mask_image.metadata)
+                    self.assertIs(section['image'].metadata, image.metadata)
+                    self.assertFalse(section['mask'].data.flags.writeable)
+                    if 'C' in joint_axes:
+                        self.assertEqual(section['mask'].shape[joint_axes.index('C')], 1)
                     section['output'] = section['image'].data * section['mask'].data
+
+                # Verify output shape, metadata, and values.
                 np.testing.assert_array_equal(tool.processor.outputs['output'].data, data * mask)
                 self.assertIs(tool.args.input_images['mask'], mask_image)
                 self.assertEqual(mask_image.shape, (2, 1, 4, 5))
-                self.assertFalse(tool.processor.inputs['mask'].data.flags.writeable)
-                self.assertIs(tool.processor.inputs['mask'].metadata, mask_image.metadata)
                 self.assertEqual(tool.processor.outputs['output'].original_axes, 'TYXC')
                 self.assertEqual(tool.processor.outputs['output'].metadata, mask_image.metadata)
 
@@ -286,14 +321,19 @@ class ToolBaseplate(unittest.TestCase):
         """
         An input can broadcast across multiple singleton axes.
         """
+        # Prepare an image and a mask with singleton dimensions on all broadcast axes.
         image = giatools.image.Image(np.arange(2 * 3 * 4 * 5).reshape(2, 3, 4, 5), axes='TCYX')
         mask = giatools.image.Image(np.arange(5).reshape(1, 1, 1, 5), axes='TCYX')
+
+        # Broadcast the mask over time, channel, and y-like axes.
         tool = giatools.cli.ToolBaseplate(params_required=False)
         tool.add_input_image('mask', broadcast_axes='TCY')
         tool.add_input_image('image')
         tool.args = types.SimpleNamespace(input_images=dict(mask=mask, image=image))
         for section in tool.run('YX', write_output_images=False):
             section['output'] = section['image'].data + section['mask'].data
+
+        # Verify the combined output retains the image values.
         np.testing.assert_array_equal(tool.processor.outputs['output'].data, image.data + mask.data)
 
     @minimum_python_version(3, 11)
@@ -301,10 +341,13 @@ class ToolBaseplate(unittest.TestCase):
         """
         Different inputs can determine different output axes.
         """
+        # Prepare inputs that determine the channel axis and y axis independently.
         first = giatools.image.Image(np.arange(12).reshape(1, 3, 4), axes='CYX', original_axes='YX')
         second = giatools.image.Image(np.arange(8).reshape(2, 1, 4), axes='CYX', original_axes='CX')
         with tempfile.TemporaryDirectory() as temp_path:
             output_path = str(pathlib.Path(temp_path) / 'output.tiff')
+
+            # Configure both inputs with disjoint broadcast constraints.
             tool = giatools.cli.ToolBaseplate(params_required=False)
             tool.add_input_image('first', broadcast_axes='C')
             tool.add_input_image('second', broadcast_axes='Y')
@@ -313,8 +356,12 @@ class ToolBaseplate(unittest.TestCase):
                 output_filepaths=dict(output=output_path),
                 verbose=False,
             )
+
+            # Process and write the combined output.
             for section in tool.run('YX'):
                 section['output'] = section['first'].data + section['second'].data
+
+            # Verify the resolved axis order and combined values.
             output = giatools.image.Image.read(output_path, normalize_axes=None)
             self.assertEqual(output.axes, 'YXC')
             np.testing.assert_array_equal(output.data, np.moveaxis(first.data + second.data, 0, -1))
@@ -324,6 +371,7 @@ class ToolBaseplate(unittest.TestCase):
         """
         Reject inputs with incompatible or undetermined broadcast axes.
         """
+        # Verify incompatible shapes, axes, and broadcast declarations.
         image = giatools.image.Image(np.zeros((2, 3, 4, 5)), axes='TCYX')
         for shape, axes, broadcast, error in (
             ((2, 1, 4, 5), 'TCYX', '', 'non-broadcast axis "C"'),
@@ -345,13 +393,16 @@ class ToolBaseplate(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, error):
                     tool.create_processor()
 
+        # Verify that broadcasting an axis absent from the inputs leaves no output dimension.
         tool = giatools.cli.ToolBaseplate(params_required=False)
         tool.add_input_image('image')
         tool.add_input_image('mask', broadcast_axes='C')
-        tool.args = types.SimpleNamespace(input_images={
-            'image': giatools.image.Image(np.zeros((2, 3)), axes='YX'),
-            'mask': giatools.image.Image(np.zeros((2, 3)), axes='YX'),
-        })
+        tool.args = types.SimpleNamespace(
+            input_images=dict(
+                image=giatools.image.Image(np.zeros((2, 3)), axes='YX'),
+                mask=giatools.image.Image(np.zeros((2, 3)), axes='YX'),
+            )
+        )
         with self.assertRaisesRegex(ValueError, 'no axes required'):
             tool.create_processor()
 
@@ -359,12 +410,15 @@ class ToolBaseplate(unittest.TestCase):
         """
         A broadcast input alone cannot determine an output axis size.
         """
+        # Verify that an absent non-broadcast input leaves an axis undetermined.
         tool = giatools.cli.ToolBaseplate(params_required=False)
         tool.add_input_image('mask', broadcast_axes='Y')
         tool.add_input_image('image', required=False)
         tool.args = types.SimpleNamespace(input_images={'mask': giatools.image.Image(np.zeros((2, 3)), axes='YX')})
         with self.assertRaisesRegex(ValueError, 'No input determines axis "Y"'):
             tool.create_processor()
+
+        # Verify that a present optional input must remain compatible with the broadcast axis.
         tool.args.input_images['image'] = giatools.image.Image(np.zeros((1, 3)), axes='YX')
         with self.assertRaisesRegex(ValueError, 'cannot be broadcast'):
             tool.create_processor()
