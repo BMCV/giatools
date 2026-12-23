@@ -108,6 +108,7 @@ class ToolBaseplate__cli(unittest.TestCase):
 
     @minimum_python_version(3, 11)
     def test__single_channel_mask(self):
+        """A single-channel mask is broadcast across the input image's channels."""
         with tempfile.TemporaryDirectory() as temp_path:
             mask_filepath = str(pathlib.Path(temp_path) / 'mask.png')
             output_filepath = str(pathlib.Path(temp_path) / 'output.png')
@@ -188,6 +189,7 @@ class ToolBaseplate(unittest.TestCase):
 
     @minimum_python_version(3, 11)
     def test__zarr_broadcast_is_lazy(self):
+        """Broadcast Zarr inputs remain lazy until their output is read."""
         import dask.array as da
         from dask.callbacks import Callback
 
@@ -224,6 +226,7 @@ class ToolBaseplate(unittest.TestCase):
 
     @minimum_python_version(3, 11)
     def test__normalized_file_axes_can_differ_without_broadcast(self):
+        """Inputs with different original axes normalize to a shared processor shape."""
         with tempfile.TemporaryDirectory() as temp_path:
             image_path = str(pathlib.Path(temp_path) / 'image.zarr')
             mask_path = str(pathlib.Path(temp_path) / 'mask.zarr')
@@ -242,6 +245,7 @@ class ToolBaseplate(unittest.TestCase):
 
     @minimum_python_version(3, 11)
     def test__broadcast(self):
+        """Broadcasting an input preserves its metadata and original axes."""
         data = np.arange(2 * 3 * 4 * 5).reshape(2, 3, 4, 5)
         mask = np.arange(2 * 1 * 4 * 5).reshape(2, 1, 4, 5) % 2
         image = giatools.image.Image(data, axes='TCYX', original_axes='TCYX')
@@ -271,6 +275,7 @@ class ToolBaseplate(unittest.TestCase):
 
     @minimum_python_version(3, 11)
     def test__broadcast_multiple_singleton_axes(self):
+        """An input can broadcast across multiple singleton axes."""
         image = giatools.image.Image(np.arange(2 * 3 * 4 * 5).reshape(2, 3, 4, 5), axes='TCYX')
         mask = giatools.image.Image(np.arange(5).reshape(1, 1, 1, 5), axes='TCYX')
         tool = giatools.cli.ToolBaseplate(params_required=False)
@@ -283,6 +288,7 @@ class ToolBaseplate(unittest.TestCase):
 
     @minimum_python_version(3, 11)
     def test__different_inputs_determine_different_axes(self):
+        """Different inputs can determine different output axes."""
         first = giatools.image.Image(np.arange(12).reshape(1, 3, 4), axes='CYX', original_axes='YX')
         second = giatools.image.Image(np.arange(8).reshape(2, 1, 4), axes='CYX', original_axes='CX')
         with tempfile.TemporaryDirectory() as temp_path:
@@ -303,6 +309,7 @@ class ToolBaseplate(unittest.TestCase):
             self.assertEqual(first.original_axes, 'YX')
 
     def test__broadcast_rejects_incompatible_inputs(self):
+        """Reject inputs with incompatible or undetermined broadcast axes."""
         image = giatools.image.Image(np.zeros((2, 3, 4, 5)), axes='TCYX')
         for shape, axes, broadcast, error in (
             ((2, 1, 4, 5), 'TCYX', '', 'non-broadcast axis "C"'),
@@ -335,6 +342,7 @@ class ToolBaseplate(unittest.TestCase):
             tool.create_processor()
 
     def test__broadcast_does_not_determine_output_shape(self):
+        """A broadcast input alone cannot determine an output axis size."""
         tool = giatools.cli.ToolBaseplate(params_required=False)
         tool.add_input_image('mask', broadcast_axes='Y')
         tool.add_input_image('image', required=False)

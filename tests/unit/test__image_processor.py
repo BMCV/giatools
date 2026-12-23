@@ -59,6 +59,7 @@ class ImageProcessor__process(ImageProcessorTestCase):
 class BroadcastingImageProcessor(ImageProcessorTestCase):
 
     def test__invalid_broadcast_axes(self):
+        """Broadcast axes absent from the input are rejected."""
         image = unittest.mock.Mock(shape=(4, 5), axes='YX')
         mask = unittest.mock.Mock(shape=(1, 5), axes='YX')
         with self.assertRaises(ValueError):
@@ -70,6 +71,7 @@ class BroadcastingImageProcessor(ImageProcessorTestCase):
 
     @unittest.mock.patch('giatools.image_processor._Image')
     def test__broadcast_input_key(self, mock_image):
+        """An input named broadcast is accepted and retained by the processor."""
         image = unittest.mock.Mock(
             data=np.zeros((4, 5)), shape=(4, 5), axes='YX', original_axes='YX',
         )
@@ -86,6 +88,7 @@ class BroadcastingImageProcessor__process(ImageProcessorTestCase):
     @unittest.mock.patch('giatools.image_processor._Image')
     @unittest.mock.patch('giatools.image_processor.ImageProcessor.process')
     def test__broadcast_sections_and_forward_output_hints(self, base_process, mock_image):
+        """Broadcast sections preserve metadata and forward output hints."""
         image = unittest.mock.Mock(
             data=np.arange(24).reshape(3, 2, 4), shape=(3, 2, 4), axes='CYX', original_axes='CYX',
         )

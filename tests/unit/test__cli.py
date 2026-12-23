@@ -102,11 +102,13 @@ class ToolBaseplate__add_input_image(MockedTestCase):
         self.tool.parser.add_argument.assert_called_with('--input1', type=str, required=False)
 
     def test__broadcast_axes(self):
+        """Registering an input records its broadcast axes."""
         self.tool.add_input_image('mask', broadcast_axes='QTZYXC')
         self.assertEqual(self.tool._broadcast_axes, dict(mask='QTZYXC'))
         self.tool.parser.add_argument.assert_called_with('--mask', type=str, required=True)
 
     def test__invalid_broadcast_axes(self):
+        """Invalid broadcast axes are rejected before input registration."""
         self.tool.parser.reset_mock()
         for value in ('CC', True, 'A', 'c', 'CS'):
             with self.subTest(value=value), self.assertRaises(ValueError):
@@ -383,6 +385,7 @@ class ToolBaseplate__create_processor(MockedTestCase):
         self._verify(processor)
 
     def test__input_key_broadcast(self, mock_parse_args):
+        """An input named broadcast is preserved when creating the processor."""
         self.tool.input_keys = ['broadcast']
         self.args.input_images = dict(
             broadcast=unittest.mock.Mock(),
