@@ -88,8 +88,9 @@ class ToolBaseplate:
 
             .. literalinclude :: examples/cli_broadcast_axes.py
 
-            .. command-output:: python -m examples.cli_broadcast_axes
-                --joint_axes YX
+            .. command-output:: echo '{"joint_axes": "YX"}' >> /tmp/params.json &&
+                python -m examples.cli_broadcast_axes
+                --params /tmp/params.json
                 --image data/input5_uint8_cyx.tiff
                 --mask data/input14_uint8_yx.tiff
                 --output /tmp/output.png
@@ -99,11 +100,12 @@ class ToolBaseplate:
             broadcasted along the channel axis.
 
             In the above example, a two-channel image is processed using a single-channel mask, processing each channel
-            iteratively one-by-one due to ``--joint_axes YX``. We can also use ``--joint_axes YXC`` to employ array
-            broadcasting to process the whole image jointly:
+            iteratively one-by-one (processing axes YX jointly). We can also process the axes ``YXC`` jointly by
+            employing array broadcasting to process the whole image jointly:
 
-            .. command-output:: python -m examples.cli_broadcast_axes
-                --joint_axes YXC
+            .. command-output:: echo '{"joint_axes": "YXC"}' >> /tmp/params.json &&
+                python -m examples.cli_broadcast_axes
+                --params /tmp/params.json
                 --image data/input5_uint8_cyx.tiff
                 --mask data/input14_uint8_yx.tiff
                 --output /tmp/output.png
