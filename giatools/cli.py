@@ -82,17 +82,14 @@ class ToolBaseplate:
         differ (e.g., YX and YXC). Broadcasting does not modify the image in `args.input_images`.
 
         Example:
+        
+            .. literalinclude :: examples/cli_broadcast_axes.py
 
-            >>> tool = giatools.ToolBaseplate(params_required=False)
-            >>> tool.add_input_image('mask', broadcast_axes='C')
-            >>> tool.add_input_image('image')
-            >>> tool.add_output_image('output')
-            >>> for section in tool.run('YX'):
-            >>>     section['output'] = section['image'].data * (
-            >>>         section['mask'].data != 0
-            >>>     )
+            .. command-output:: python -m examples.cli_broadcast_axes --verbose --image data/input5_uint8_cyx.tiff --mask data/input14_uint8_yx.tiff --output /tmp/output.png
 
-        The code implements a tool that takes an input image with an arbitrary number of channels and a single-channel mask, and sets all pixel values to 0 where the mask is 0 too. The single-channel mask is broadcasted along the channel axis.
+        The code implements a tool that takes an input image with an arbitrary number of channels and a single-channel
+        mask, and sets all pixel values to 0 where the mask is 0 too. The single-channel mask is broadcasted along the
+        channel axis.
 
         Raises:
             ValueError: If the key is already used or `broadcast_axes` contains invalid or duplicate axes.
