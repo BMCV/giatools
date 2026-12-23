@@ -16,7 +16,7 @@ setup(
     url='https://kostrykin.com',
     license='MIT',
     packages=['giatools', 'giatools.io', 'giatools.io._backends'],
-    python_requires='>=3.9',
+    python_requires='>=3.10',
     install_requires=[
         'numpy>=1.18',
         'scikit-image>=0.18,<0.27',
