@@ -393,7 +393,7 @@ class ToolBaseplate(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, error):
                     tool.create_processor()
 
-        # Verify that broadcasting an axis absent from the inputs leaves no output dimension.
+        # Verify that a broadcast axis absent from the input images is rejected.
         tool = giatools.cli.ToolBaseplate(params_required=False)
         tool.add_input_image('image')
         tool.add_input_image('mask', broadcast_axes='C')
@@ -423,6 +423,7 @@ class ToolBaseplate(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'cannot be broadcast'):
             tool.create_processor()
 
+        # Verify that an axis broadcast by every input has no determined output size.
         tool = giatools.cli.ToolBaseplate(params_required=False)
         tool.add_input_image('first', broadcast_axes='C')
         tool.add_input_image('second', broadcast_axes='C')
