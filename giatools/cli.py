@@ -109,7 +109,7 @@ class ToolBaseplate:
 
             .. literalinclude :: data/joint_axes_yxc.json
 
-            The tool now employs array broadcasting to process the whole image jointly:
+            The tool now employs array broadcasting to process the whole image jointly in a single iteration:
 
             .. command-output:: python -m examples.cli_broadcast_axes
                 --params data/joint_axes_yxc.json
