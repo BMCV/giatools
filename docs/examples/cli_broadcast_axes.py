@@ -6,7 +6,7 @@ if __name__ == '__main__':
     tool.add_input_image('image')
     tool.add_output_image('output')
     params = tool.parse_args().params
-    for section in tool.run(params['joint_axes'])):
+    for section in tool.run(params['joint_axes']):
         section['output'] = section['image'].data * (
             section['mask'].data != 0
         )
