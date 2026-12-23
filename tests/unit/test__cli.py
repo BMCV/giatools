@@ -26,6 +26,7 @@ class MockedTestCase(unittest.TestCase):
         self.cli_image = unittest.mock.patch(
             'giatools.cli._image',
         ).start()
+        self.cli_image.default_normalized_axes = 'QTZYXC'
         self.cli_image.Image.read.side_effect = lambda filepath: unittest.mock.Mock(loaded_from=filepath)
         self.cli_image_processor = unittest.mock.patch(
             'giatools.cli._image_processor',
@@ -99,6 +100,27 @@ class ToolBaseplate__add_input_image(MockedTestCase):
         self.tool.add_input_image('input1', required=False)
         self.assertEqual(self.tool.input_keys, ['input1'])
         self.tool.parser.add_argument.assert_called_with('--input1', type=str, required=False)
+
+    def test__broadcast_axes(self):
+        """
+        Registering an input records its broadcast axes.
+        """
+        # Register a mask with broadcast axes spanning the normalized axis set.
+        self.tool.add_input_image('mask', broadcast_axes='QTZYXC')
+        self.assertEqual(self.tool._broadcast_axes, dict(mask='QTZYXC'))
+        self.tool.parser.add_argument.assert_called_with('--mask', type=str, required=True)
+
+    def test__invalid_broadcast_axes(self):
+        """
+        Invalid broadcast axes are rejected before input registration.
+        """
+        # Verify duplicate, non-string, unsupported, and malformed axis strings.
+        self.tool.parser.reset_mock()
+        for value in ('CC', True, 'A', 'c', 'CS'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.tool.add_input_image('mask', broadcast_axes=value)
+        self.assertEqual(self.tool.input_keys, list())
+        self.tool.parser.add_argument.assert_not_called()
 
     def test__repeated(self):
         self.tool.add_input_image('input1')
@@ -344,9 +366,12 @@ class ToolBaseplate__create_processor(MockedTestCase):
         }
 
     def _verify(self, processor):
-        self.cli_image_processor.ImageProcessor.assert_called_with(**self.args.input_images)
+        self.cli_image_processor.BroadcastingImageProcessor.assert_called_with(
+            self.tool._broadcast_axes,
+            **self.args.input_images,
+        )
         self.assertIs(processor, self.tool.processor)
-        self.assertIs(processor, self.cli_image_processor.ImageProcessor.return_value)
+        self.assertIs(processor, self.cli_image_processor.BroadcastingImageProcessor.return_value)
 
     def test__without_args_attr(self, mock_parse_args):
 
@@ -365,8 +390,21 @@ class ToolBaseplate__create_processor(MockedTestCase):
         mock_parse_args.assert_not_called()
         self._verify(processor)
 
+    def test__input_key_broadcast(self, mock_parse_args):
+        """
+        An input named broadcast is preserved when creating the processor.
+        """
+        self.tool.input_keys = ['broadcast']
+        self.args.input_images = dict(
+            broadcast=unittest.mock.Mock(),
+        )
+        self.tool.args = self.args
+        processor = self.tool.create_processor()
+        mock_parse_args.assert_not_called()
+        self._verify(processor)
+
     def test__repeated(self, mock_parse_args):
-        self.cli_image_processor.ImageProcessor.side_effect = lambda *args, **kwargs: unittest.mock.Mock()
+        self.cli_image_processor.BroadcastingImageProcessor.side_effect = lambda *args, **kwargs: unittest.mock.Mock()
         self.tool.args = self.args
         processor1 = self.tool.create_processor()
         processor2 = self.tool.create_processor()

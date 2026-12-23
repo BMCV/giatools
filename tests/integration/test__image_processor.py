@@ -121,6 +121,72 @@ class ImageProcessor__process(ImageProcessorTestCase):
         self.assertEqual(processor.outputs['result'].metadata, self.images[0].metadata)
 
     @minimum_python_version(3, 11)
+    def test__broadcasting_channels__sections_keep_original_shape(self):
+        """
+        Broadcast sections retain singleton channel dimensions and combine correctly.
+        """
+        # Create a channel image and a channel-broadcasted mask.
+        image = giatools.image.Image(np.arange(3 * 4 * 5).reshape(3, 4, 5), axes='CYX')
+        mask = giatools.image.Image(np.ones((1, 4, 5)), axes='CYX')
+        processor = giatools.image_processor.BroadcastingImageProcessor(
+            dict(mask='C'),
+            image=image,
+            mask=mask,
+        )
+
+        # Verify section axes and singleton channel dimensions.
+        for joint_axes in ('YX', 'C'):
+            with self.subTest(joint_axes=joint_axes):
+                sections = list(processor.process(joint_axes))
+                self.assertGreater(len(sections), 0)
+                for section in sections:
+                    self.assertEqual(section['image'].axes, joint_axes)
+                    self.assertEqual(section['mask'].axes, joint_axes)
+                    self.assertEqual(section['mask'].shape, tuple(
+                        1 if axis == 'C' else section['image'].shape[
+                            joint_axes.index(axis)
+                        ] for axis in joint_axes
+                    ))
+
+        # Verify that combining broadcast sections produces the full output.
+        processor = giatools.image_processor.BroadcastingImageProcessor(
+            {'mask': 'C'},
+            image=image,
+            mask=mask,
+        )
+        for section in processor.process('YX'):
+            section['result'] = section['image'].data * section['mask'].data
+        np.testing.assert_array_equal(
+            processor.outputs['result'].data,
+            image.data * np.ones((1, 4, 5)),
+        )
+
+    @minimum_python_version(3, 11)
+    def test__reference_uses_first_input_and_extends_its_axes(self):
+        """
+        The first input supplies output metadata and missing output axes are appended.
+        """
+        # Create inputs with different original axis orders and metadata.
+        image = giatools.image.Image(np.arange(24).reshape(3, 2, 4), axes='CYX', original_axes='CYX')
+        image.metadata.unit = 'um'
+        mask = giatools.image.Image(np.ones((1, 2, 4)), axes='CYX', original_axes='YX')
+        mask.metadata.unit = 'nm'
+
+        # Use the mask as the first input and verify its singleton channel section.
+        processor = giatools.image_processor.BroadcastingImageProcessor(
+            {0: 'C'}, mask, image=image,
+        )
+        self.assertEqual(list(processor.inputs), [0, 'image'])
+        section = next(processor.process('CYX'))
+        self.assertEqual(section[0].shape, (1, 2, 4))
+
+        # Verify output metadata and axis order after combining the sections.
+        section['result'] = section['image'].data * section[0].data
+        self.assertEqual(processor.outputs['result'].metadata.unit, 'nm')
+        self.assertEqual(processor.outputs['result'].original_axes, 'YXC')
+        np.testing.assert_array_equal(processor.outputs['result'].data, image.data)
+
+    @minimum_python_version(3, 11)
     @permute_axes('YX', name='joint_axes')
     def test__2_mixed_inputs__2outputs(self, joint_axes):
         processor = giatools.image_processor.ImageProcessor(self.images[0], input2=self.images[1])

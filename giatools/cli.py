@@ -34,7 +34,10 @@ class ToolBaseplate:
 
         .. _configfile: https://docs.galaxyproject.org/en/latest/dev/schema.html#tool-configfiles-configfile
 
-        .. command-output:: python -m examples.cli --verbose --input data/input4_uint8.png --output /tmp/output.png
+        .. command-output:: python -m examples.cli
+            --verbose
+            --input data/input4_uint8.png
+            --output /tmp/output.png
     """
 
     args: _T.Optional[types.SimpleNamespace] = None
@@ -66,20 +69,64 @@ class ToolBaseplate:
         self.parser.add_argument('--verbose', action='store_true', default=False)
         self.input_keys = list()
         self.output_keys = list()
+        self._broadcast_axes = dict()
 
     def _require_unused_key(self, key: str):
         if key in self.input_keys or key in self.output_keys:
             raise ValueError(f'Key "{key}" already exists.')
 
-    def add_input_image(self, key: str, required: bool = True):
+    def add_input_image(self, key: str, required: bool = True, broadcast_axes: str = ''):
         """
         Add a named input image argument to the parser.
 
+        Singleton dimensions of an image may be broadcast only along axes named in `broadcast_axes`. For each axis,
+        its output size is determined by the provided inputs that do not broadcast that axis; at least one such input
+        is required, and their sizes must agree. Input files are normalized when read, so their original axes may
+        differ (e.g., YX and YXC). Broadcasting does not modify the image in `args.input_images`.
+
+        Example:
+
+            The code in this example implements a tool that takes an input image with an arbitrary number of channels
+            and a single-channel mask, and sets all pixel values to 0 where the mask is 0 too. The single-channel mask
+            is broadcasted along the channel axis.
+
+            .. literalinclude :: examples/cli_broadcast_axes.py
+
+            .. command-output:: python -m examples.cli_broadcast_axes
+                --params data/joint_axes_yx.json
+                --image data/input5_uint8_cyx.tiff
+                --mask data/input14_uint8_yx.tiff
+                --output /tmp/output.tiff
+
+            In the above example, a two-channel image is processed using a single-channel mask, processing each channel
+            iteratively one-by-one (processing axes YX jointly). This behavior is induced by the parameters file
+            data/joint_axes_yx.json that is passed in the above command line:
+
+            .. literalinclude :: data/joint_axes_yx.json
+
+            We can also process the axes YXC jointly by changing the JSON-encoded parameters, that are stored as
+            data/joint_axes_yxc.json:
+
+            .. literalinclude :: data/joint_axes_yxc.json
+
+            The tool now employs array broadcasting to process the whole image jointly in a single iteration:
+
+            .. command-output:: python -m examples.cli_broadcast_axes
+                --params data/joint_axes_yxc.json
+                --image data/input5_uint8_cyx.tiff
+                --mask data/input14_uint8_yx.tiff
+                --output /tmp/output.tiff
+
         Raises:
-            ValueError: If the key is already used.
+            ValueError: If the key is already used or `broadcast_axes` contains invalid or duplicate axes.
         """
         self._require_unused_key(key)
+        if not isinstance(broadcast_axes, str) or len(set(broadcast_axes)) != len(broadcast_axes):
+            raise ValueError('broadcast_axes must be a string of unique axes.')
+        if not set(broadcast_axes).issubset(_image.default_normalized_axes):
+            raise ValueError(f'broadcast_axes must contain only axes in "{_image.default_normalized_axes}".')
         self.input_keys.append(key)
+        self._broadcast_axes[key] = broadcast_axes
         self.parser.add_argument(f'--{key}', type=str, required=required)
 
     def add_output_image(self, key: str, required: bool = True):
@@ -160,16 +207,27 @@ class ToolBaseplate:
 
     def create_processor(self) -> _image_processor.ImageProcessor:
         """
-        Create a :py:class:`giatools.image_processor.ImageProcessor` with the input images parsed from the command
-        line. The :py:class:`giatools.image_processor.ImageProcessor` is returned and also made available via the
-        :py:attr:`processor` attribute.
+        Create a :py:class:`giatools.image_processor.BroadcastingImageProcessor` with the input images parsed from
+        the command line. The image processor is returned and made available via the :py:attr:`processor` attribute.
 
         The command line arguments are obtained via the :py:meth:`parse_args` method unless the :py:attr:`args`
         attribute is already populated (which has precedence).
+
+        Inputs are broadcast only along their registered `broadcast_axes`. Broadcast NumPy views are read-only.
+        Manually supplied input images must already have the same axes.
+
+        Output metadata comes from the first input image. Its original axis order is used for output, with any
+        missing non-singleton output axes appended.
+
+        Raises:
+            ValueError: If output shape is undetermined or input axes or dimensions are incompatible.
         """
         args = self.args or self.parse_args()
         assert self.args is not None  # sanity check
-        self.processor = _image_processor.ImageProcessor(**args.input_images)
+        self.processor = _image_processor.BroadcastingImageProcessor(
+            self._broadcast_axes,
+            **args.input_images,
+        )
         return self.processor
 
     def write_output_images(self):
