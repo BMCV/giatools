@@ -34,7 +34,10 @@ class ToolBaseplate:
 
         .. _configfile: https://docs.galaxyproject.org/en/latest/dev/schema.html#tool-configfiles-configfile
 
-        .. command-output:: python -m examples.cli --verbose --input data/input4_uint8.png --output /tmp/output.png
+        .. command-output:: python -m examples.cli
+            --verbose
+            --input data/input4_uint8.png
+            --output /tmp/output.png
     """
 
     args: _T.Optional[types.SimpleNamespace] = None
@@ -86,14 +89,24 @@ class ToolBaseplate:
             .. literalinclude :: examples/cli_broadcast_axes.py
 
             .. command-output:: python -m examples.cli_broadcast_axes
-                --verbose
+                --joint_axes YX
                 --image data/input5_uint8_cyx.tiff
                 --mask data/input14_uint8_yx.tiff
                 --output /tmp/output.png
 
-        The code implements a tool that takes an input image with an arbitrary number of channels and a single-channel
-        mask, and sets all pixel values to 0 where the mask is 0 too. The single-channel mask is broadcasted along the
-        channel axis.
+            The code implements a tool that takes an input image with an arbitrary number of channels and a
+            single-channel mask, and sets all pixel values to 0 where the mask is 0 too. The single-channel mask is
+            broadcasted along the channel axis.
+
+            In the above example, a two-channel image is processed using a single-channel mask, processing each channel
+            iteratively one-by-one due to ``--joint_axes YX``. We can also use ``--joint_axes YXC`` to employ array
+            broadcasting to process the whole image jointly:
+
+            .. command-output:: python -m examples.cli_broadcast_axes
+                --joint_axes YXC
+                --image data/input5_uint8_cyx.tiff
+                --mask data/input14_uint8_yx.tiff
+                --output /tmp/output.png
 
         Raises:
             ValueError: If the key is already used or `broadcast_axes` contains invalid or duplicate axes.
