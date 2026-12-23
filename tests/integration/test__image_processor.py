@@ -122,7 +122,9 @@ class ImageProcessor__process(ImageProcessorTestCase):
 
     @minimum_python_version(3, 11)
     def test__broadcasting_channels__sections_keep_original_shape(self):
-        """Broadcast sections retain singleton channel dimensions and combine correctly."""
+        """
+        Broadcast sections retain singleton channel dimensions and combine correctly.
+        """
         image = giatools.image.Image(np.arange(3 * 4 * 5).reshape(3, 4, 5), axes='CYX')
         mask = giatools.image.Image(np.ones((1, 4, 5)), axes='CYX')
         processor = giatools.image_processor.BroadcastingImageProcessor(
@@ -157,7 +159,9 @@ class ImageProcessor__process(ImageProcessorTestCase):
 
     @minimum_python_version(3, 11)
     def test__reference_uses_first_input_and_extends_its_axes(self):
-        """The first input supplies output metadata and missing output axes are appended."""
+        """
+        The first input supplies output metadata and missing output axes are appended.
+        """
         image = giatools.image.Image(np.arange(24).reshape(3, 2, 4), axes='CYX', original_axes='CYX')
         image.metadata.unit = 'um'
         mask = giatools.image.Image(np.ones((1, 2, 4)), axes='CYX', original_axes='YX')
